@@ -28,6 +28,9 @@ public sealed class ApplinkSettings
 
     public bool IsLive => Mode.Equals("Live", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Sent to the local mock when APPLINK_PASSWORD is empty. Not a credential.</summary>
+    public const string MockPassword = "mock-only-placeholder";
+
     public static ApplinkSettings FromConfiguration(IConfiguration config)
     {
         var s = new ApplinkSettings
@@ -40,6 +43,9 @@ public sealed class ApplinkSettings
         s.SmsSendUrl = Value(config, "APPLINK_SMS_SEND_URL")?.TrimEnd('/');
         s.UssdSendUrl = Value(config, "APPLINK_USSD_SEND_URL")?.TrimEnd('/');
         s.CallbackKey = Value(config, "APPLINK_CALLBACK_KEY");
+        // The local mock rejects a request without a password (E1312), and .env ships with it empty. In Mock mode
+        // only, stand in a placeholder that is no credential anywhere. Live mode still requires the real one.
+        if (!s.IsLive && string.IsNullOrEmpty(s.Password)) s.Password = MockPassword;
         return s;
     }
 

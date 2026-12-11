@@ -62,13 +62,15 @@ if (-not $SkipPublic) {
     else { Report FAIL "$PublicUrl answered, but not as ekota-api: check the Caddy command on Render" }
   } catch { Report FAIL "$PublicUrl/health unreachable: is the tunnel running and the Render command up to date?" }
 
+  # Probe the guard with the harmless /api/demo/ping (same filter as the reset), never with the reset itself:
+  # if the guard were broken, probing the reset would wipe the demo data.
   try {
-    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Method Post "$PublicUrl/api/demo/reset"
-    Report FAIL "Demo reset is reachable from the public URL (HTTP $($r.StatusCode))"
+    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 "$PublicUrl/api/demo/ping"
+    Report FAIL "Laptop-only endpoints (demo reset) are reachable from the public URL (HTTP $($r.StatusCode))"
   } catch {
     $code = [int]$_.Exception.Response.StatusCode
-    if ($code -in 403, 404) { Report PASS "Demo reset refused from the public URL (HTTP $code)" }
-    else { Report WARN "Demo reset check inconclusive (HTTP $code)" }
+    if ($code -in 403, 404) { Report PASS "Laptop-only endpoints refused from the public URL (HTTP $code)" }
+    else { Report WARN "Laptop-only endpoint check inconclusive (HTTP $code)" }
   }
 }
 

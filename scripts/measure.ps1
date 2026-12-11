@@ -36,11 +36,20 @@ function Send-Json($path, $body) {
     -Body ($body | ConvertTo-Json -Compress)
 }
 
-$appId = $env:APPLINK_APP_ID
-if (-not $appId -and (Test-Path ".env")) {
-  $line = Get-Content .env | Where-Object { $_ -match '^APPLINK_APP_ID=' } | Select-Object -First 1
-  if ($line) { $appId = ($line -split '=', 2)[1] }
+# A setting from the environment, else from .env (the API only accepts callbacks that match it).
+function Get-Setting($name) {
+  $value = [Environment]::GetEnvironmentVariable($name)
+  if (-not $value -and (Test-Path ".env")) {
+    $line = Get-Content .env | Where-Object { $_ -match "^$name=" } | Select-Object -First 1
+    if ($line) { $value = ($line -split '=', 2)[1].Trim() }
+  }
+  $value
 }
+
+$appId = Get-Setting "APPLINK_APP_ID"
+# With APPLINK_CALLBACK_KEY set, callbacks need ?key=... exactly as the portal URLs carry it. Never printed.
+$callbackKey = Get-Setting "APPLINK_CALLBACK_KEY"
+$receivePath = if ($callbackKey) { "/sms/receive?key=" + [uri]::EscapeDataString($callbackKey) } else { "/sms/receive" }
 
 Invoke-RestMethod "$Api/health" | Out-Null
 if ($Reset) { Invoke-RestMethod -Method Post "$Api/api/demo/reset" | Out-Null }
@@ -54,7 +63,7 @@ $report = foreach ($i in 0..($Count - 1)) {
 # Applink-shaped callbacks from simulator addresses, so no real SMS goes out.
 $ack = foreach ($i in 0..($Count - 1)) {
   $text = if ($HelpOnly) { "hello" } else { "ekota {0} 2 1" -f (7000 + ($i % 20)) }
-  Get-ServerMs (Send-Json "/sms/receive" @{
+  Get-ServerMs (Send-Json $receivePath @{
       version = "1.0"; applicationId = $appId; sourceAddress = ("tel:sim-c{0:d3}" -f $i); message = $text
       requestId = "measure-{0}-{1}" -f [DateTime]::UtcNow.Ticks, $i; encoding = "0" })
 }

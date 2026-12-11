@@ -90,19 +90,17 @@ public sealed class IntakeProcessor(
 
     private async Task ProcessSmsAsync(SmsWork work, CancellationToken ct)
     {
-        // Every inbound SMS costs us an outbound one. Cap replies per sender and overall, so a flood of
-        // forged callbacks cannot turn Ekota into an SMS cannon. The simulator is exempt.
-        if (!OutboundMessenger.IsSimulator(work.From) && !limiter.Allow(work.From))
-        {
-            log.LogWarning("Inbound SMS dropped: reply limit reached");
-            return;
-        }
+        // Every inbound SMS costs us an outbound one. Cap replies per sender and overall, so a flood of forged
+        // callbacks cannot turn Ekota into an SMS cannon. Only the reply is skipped: the report itself is always
+        // handled, so a flood cannot crowd out a real worker. The simulator is exempt.
+        var mayReply = OutboundMessenger.IsSimulator(work.From) || limiter.Allow(work.From);
+        if (!mayReply) log.LogWarning("Reply skipped: reply limit reached");
 
         switch (SmsParser.Parse(work.Text))
         {
             case SmsReport r:
                 var outcome = await SealAndPublishAsync(new ReportIntake(r.FactoryCode, r.Issue, r.Scope, work.From, Channel.Sms, Today), ct);
-                await messenger.SendSmsAsync(work.From, Messages.SmsSealed(outcome.RefCode), ct);
+                if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, Messages.SmsSealed(outcome.RefCode), ct));
                 if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
                 break;
 
@@ -117,11 +115,11 @@ public sealed class IntakeProcessor(
                     BucketState.Sealed => Messages.SmsStatusSealed(s.RefCode), // never reveals the count
                     _ => Messages.SmsHelp,
                 };
-                await messenger.SendSmsAsync(work.From, reply, ct);
+                if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, reply, ct));
                 break;
 
             default:
-                await messenger.SendSmsAsync(work.From, Messages.SmsHelp, ct);
+                if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, Messages.SmsHelp, ct));
                 break;
         }
     }
@@ -158,9 +156,25 @@ public sealed class IntakeProcessor(
             case UssdSubmit s:
                 sessions.Remove(key);
                 var outcome = await SealAndPublishAsync(new ReportIntake(s.FactoryCode, s.Issue, s.Scope, work.From, Channel.Ussd, Today), ct);
-                await messenger.SendUssdAsync(work.From, work.SessionId, Messages.UssdSealed(outcome.RefCode), final: true, ct);
+                await ReplyAsync(() => messenger.SendUssdAsync(work.From, work.SessionId, Messages.UssdSealed(outcome.RefCode), final: true, ct));
                 if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Sends the reply to a report that is already sealed. A failed send (E1343 not whitelisted, Applink down) is
+    /// logged, not thrown: the report stands and the bucket must still open when it reaches k.
+    /// </summary>
+    private async Task ReplyAsync(Func<Task> send)
+    {
+        try
+        {
+            await send();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning("Reply failed: {Error}: {Message}", ex.GetType().Name, ex.Message);
         }
     }
 

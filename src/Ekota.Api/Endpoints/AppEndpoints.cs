@@ -31,16 +31,24 @@ public static partial class AppEndpoints
         app.MapGet("/api/factories", async (EkotaDbContext db) =>
             await db.Factories.AsNoTracking().OrderBy(f => f.Code).ToListAsync());
 
-        // The "even we can't read it" view: raw sealed rows, byte fields as hex.
+        // The "even we can't read it" view: raw sealed rows, byte fields as hex. The share points x and y are cut
+        // short: once a bucket opens its k shares would all be here, and anyone could rebuild the bucket secret
+        // and read each reporter's reply address.
         app.MapGet("/api/db/sealed", async (EkotaDbContext db) =>
             (await db.SealedReports.AsNoTracking().OrderByDescending(r => r.Id).Take(500).ToListAsync())
                 .Select(r => new SealedRowView(
-                    r.Id, r.Tag, r.X, r.Y,
+                    r.Id, r.Tag, Preview(r.X), Preview(r.Y),
                     Convert.ToHexString(r.WrappedDk), Convert.ToHexString(r.Nonce), Convert.ToHexString(r.Ciphertext),
                     r.CreatedDay.ToString("yyyy-MM-dd"), r.Channel.ToString(), r.OpenedAt is not null)));
 
         app.MapGet("/api/outbox", (OutboxLog outbox) => outbox.Recent());
     }
+
+    /// <summary>The first <see cref="PreviewLength"/> characters of a share coordinate, then an ellipsis.</summary>
+    public static string Preview(string value) =>
+        value.Length <= PreviewLength ? value : value[..PreviewLength] + "...";
+
+    public const int PreviewLength = 12;
 
     // ---------- Simulator (web phone) ----------
     public static void MapSimulator(this IEndpointRouteBuilder app, bool allowPublic)
@@ -72,8 +80,13 @@ public static partial class AppEndpoints
     // ---------- Demo ----------
     public static void MapDemo(this IEndpointRouteBuilder app)
     {
+        var demo = app.MapGroup("/api/demo").AddEndpointFilter(LocalOnly);
+
+        // A harmless probe for scripts/golive-check.ps1: 204 on the laptop, 403 through the tunnel.
+        demo.MapGet("/ping", () => Results.NoContent());
+
         // Clears reports, buckets, cases and refs; keeps factories. Never reachable through the tunnel.
-        app.MapGroup("/api/demo").AddEndpointFilter(LocalOnly).MapPost("/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
+        demo.MapPost("/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
         {
             await db.RefCodes.ExecuteDeleteAsync();
             await db.SealedReports.ExecuteDeleteAsync();
