@@ -1,0 +1,63 @@
+# Ekota API: what the web app and the custodian talk to
+
+Base URL in development: `http://localhost:5080` (Vite proxies `/api` and `/hubs` from :5173).
+DTO shapes are the frozen ones in `web/src/lib/contracts.ts`. JSON is camelCase; `state` is the string
+`"Sealed"` or `"Open"`; `issue` and `scope` are numbers.
+
+## Dashboard
+
+| Call | Returns |
+| --- | --- |
+| `GET /api/buckets` | `BucketView[]`: sealed first, then by count. Tag and count only, never factory or issue |
+| `GET /api/cases` | `CaseView[]`, newest first |
+| `GET /api/cases/{id}` | `CaseView` or 404 |
+| `GET /api/factories` | `[{code, name, district}]` (synthetic demo factories 4821, 5307, 6150) |
+| `GET /api/db/sealed` | `[{id, tag, x, y, wrappedDk, nonce, ciphertext, createdDay, channel, opened}]`, byte fields as hex |
+| `GET /api/outbox` | `OutboundView[]`, newest first (last 100, in memory only) |
+| `POST /api/demo/reset` | 204. Development builds only (`scripts/dev.ps1` sets this) |
+
+## Phone simulator
+
+Simulator addresses must look like `sim-01` (or `tel:sim-01`); anything else is a 400, so the simulator can
+never make the API text a real phone. Both calls wait until the report is processed and return the messages
+that phone received during the call. The same messages also arrive live as `outbound` events.
+
+```
+POST /api/sim/sms   {"from": "sim-01", "text": "ekota 4821 1 1"}
+  -> {"from": "tel:sim-01", "messages": [OutboundView]}
+
+POST /api/sim/ussd  {"phone": "sim-01", "sessionId": "<any id, keep it for the session>", "input": "*213*123*4821#", "op": "mo-init"}
+POST /api/sim/ussd  {"phone": "sim-01", "sessionId": "<same id>", "input": "2", "op": "mo-cont"}
+  -> {"sessionId": "...", "messages": [OutboundView]}   // final screen has "final": true (mt-fin)
+```
+
+Dial `*213*123*4821#` to skip the factory prompt, or `*213*123#` to be asked for it. A blank `sessionId` on
+`mo-init` gets a generated one in the response. Sessions expire after 2 minutes of inactivity.
+
+## Live hub `/hubs/live`
+
+Events `bucketUpdated` (BucketView), `caseOpened` (CaseView), `outbound` (OutboundView). The phone page should
+filter `outbound` by `to === "tel:sim-NN"`. An opening bucket sends `bucketUpdated` with `state: "Open"`
+followed by `caseOpened`.
+
+## Custodian contract (implemented in `src/Ekota.Custodian`)
+
+```
+POST {CUSTODIAN_URL}/seal/issue
+X-Custodian-Token: <CUSTODIAN_TOKEN>
+{"bucketLabel": "4821|1|1|2026-12", "reporterId": "tel:sim-01", "dataKey": "<base64, 32 bytes>"}
+  -> 200 {"tag": "<hex>", "x": "<base-10>", "y": "<base-10>", "wrappedDk": "<base64: nonce||ct||tag>"}
+```
+
+The API reads `SEAL_THRESHOLD` (default 5) for k; the custodian must build its polynomial with the same k.
+The API decrypts with `SealCrypto.Decrypt(wrapKey, wrappedDk)` where `wrapKey = SealCrypto.DeriveWrapKey(s)`,
+so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0), dataKey)`.
+`tests/Ekota.Api.Tests/TestHost.cs` (`FakeCustodian`) is a reference for the expected behaviour.
+
+## Notes
+
+- The plan's `Outbox` table is kept in memory instead: a stored (phone, "Ref 7Q2K") log would link phones to
+  buckets before they open.
+- The acceptance check "search for 4821 finds nothing" applies to the sealed tables and API views; the
+  `Factories` table and opened `Cases` contain factory codes by design.
+- `AcceptanceTests` (the 7-step demo, run twice) skips until the Seal primitives exist, then runs by itself.
