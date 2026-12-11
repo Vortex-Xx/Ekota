@@ -21,6 +21,13 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins("http://localhost:5173") // Vite dev server
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
+// Request logging (Microsoft.AspNetCore.Hosting.Diagnostics) writes the full URL, and Applink callback URLs carry
+// the callback key (?key=...). Keep framework request and HTTP-client logs at Warning; Ekota logs its own lines.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Routing", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning); // SQL text, every query
+
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
 
@@ -35,7 +42,13 @@ builder.Services.AddSingleton(applinkSettings);
 builder.Services.AddHttpClient<ApplinkClient>();
 
 // Seal: the custodian is a separate process; the API never holds key K.
-builder.Services.AddSingleton(new SealSettings { Threshold = config.GetValue("SEAL_THRESHOLD", 5) });
+// k must match the custodian's and be at least 2: with k = 1 every stored share would be the bucket secret itself.
+var threshold = Settings.Int(config, "SEAL_THRESHOLD", 5);
+if (threshold is < SealSettings.MinThreshold or > SealSettings.MaxThreshold)
+{
+    throw new InvalidOperationException($"SEAL_THRESHOLD must be {SealSettings.MinThreshold} to {SealSettings.MaxThreshold}, got {threshold}");
+}
+builder.Services.AddSingleton(new SealSettings { Threshold = threshold });
 builder.Services.AddHttpClient<ICustodianClient, HttpCustodianClient>(c =>
 {
     c.BaseAddress = new Uri(config["CUSTODIAN_URL"] ?? "http://localhost:5090");
@@ -88,13 +101,14 @@ app.MapApplinkCallbacks();
 app.MapDashboardApi();
 // The simulator and demo reset answer only on the laptop itself, never through the tunnel, unless
 // EKOTA_PUBLIC_SIM=1 opens the simulator (not the reset) to the public URL for judges to try.
-app.MapSimulator(allowPublic: config.GetValue("EKOTA_PUBLIC_SIM", false));
+app.MapSimulator(allowPublic: Settings.Flag(config, "EKOTA_PUBLIC_SIM"));
 if (app.Environment.IsDevelopment())
 {
     app.MapDemo();
 }
 
 app.MapHub<LiveHub>(LiveEvents.HubPath);
+app.MapFallback("/api/{**rest}", () => Results.NotFound()); // an unknown API path is a 404, not the web app
 app.MapFallbackToFile("index.html");
 
 app.Run();

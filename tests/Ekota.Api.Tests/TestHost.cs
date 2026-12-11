@@ -4,14 +4,17 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Ekota.Api.Services;
 using Ekota.Applink;
 using Ekota.Core.Contracts;
 using Ekota.Seal;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Ekota.Api.Tests;
 
@@ -27,6 +30,12 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra settings, applied before the host starts (set them before the first CreateClient).</summary>
     public Dictionary<string, string> Overrides { get; } = new();
 
+    /// <summary>Every log line the API writes, formatted, with its structured values.</summary>
+    public LogCapture Logs { get; } = new();
+
+    /// <summary>Every SignalR event the API pushes (method name, payload).</summary>
+    public LiveRecorder Live { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -37,8 +46,10 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("APPLINK_BASE_URL", "http://applink.test");
         builder.UseSetting("SEAL_THRESHOLD", "5");
         foreach (var (key, value) in Overrides) builder.UseSetting(key, value);
+        builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<IHubContext<LiveHub>>(Live);
             services.AddHttpClient<ApplinkClient>().ConfigurePrimaryHttpMessageHandler(() => Applink);
             services.RemoveAll<ICustodianClient>();
             services.AddSingleton<ICustodianClient>(Custodian);
@@ -69,10 +80,18 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
     }
 }
 
-/// <summary>Answers every Applink call with S1000 and records the request bodies.</summary>
+/// <summary>Answers every Applink call with S1000 (or the next <see cref="Scripted"/> body) and records the requests.</summary>
 public sealed class StubApplinkHandler : HttpMessageHandler
 {
+    public const string Success = """{"statusCode":"S1000","statusDetail":"Success.","requestId":"101"}""";
+
     public ConcurrentQueue<(string Path, JsonElement Body)> Requests { get; } = new();
+
+    /// <summary>Response bodies to answer with, in order; S1000 once empty.</summary>
+    public ConcurrentQueue<string> Scripted { get; } = new();
+
+    /// <summary>When set, the body for every call (after <see cref="Scripted"/> runs out).</summary>
+    public string? Always { get; set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -80,7 +99,7 @@ public sealed class StubApplinkHandler : HttpMessageHandler
         Requests.Enqueue((request.RequestUri!.AbsolutePath, JsonDocument.Parse(json).RootElement.Clone()));
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""{"statusCode":"S1000","statusDetail":"Success.","requestId":"101"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent(Scripted.TryDequeue(out var next) ? next : Always ?? Success, Encoding.UTF8, "application/json"),
         };
     }
 
@@ -149,5 +168,54 @@ public sealed class RequiresSealFactAttribute : FactAttribute
         {
             return false;
         }
+    }
+}
+
+/// <summary>Collects every log entry: the formatted line plus each structured value, so a test can search both.</summary>
+public sealed class LogCapture : ILoggerProvider
+{
+    public ConcurrentQueue<string> Lines { get; } = new();
+
+    public ILogger CreateLogger(string categoryName) => new Logger(categoryName, Lines);
+
+    public void Dispose() { }
+
+    private sealed class Logger(string category, ConcurrentQueue<string> lines) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var values = state is IEnumerable<KeyValuePair<string, object?>> pairs ? string.Join(" ", pairs.Select(p => $"{p.Key}={p.Value}")) : "";
+            lines.Enqueue($"{logLevel} {category}: {formatter(state, exception)} | {values} | {exception}");
+        }
+    }
+}
+
+/// <summary>Stands in for the SignalR hub context and records what the API pushes to every client.</summary>
+public sealed class LiveRecorder : IHubContext<LiveHub>, IHubClients, IClientProxy
+{
+    public ConcurrentQueue<(string Method, object? Payload)> Events { get; } = new();
+
+    IHubClients IHubContext<LiveHub>.Clients => this;
+    IGroupManager IHubContext<LiveHub>.Groups => throw new NotSupportedException();
+
+    public string[] Named(string method) => Events.Where(e => e.Method == method).Select(e => e.Method).ToArray();
+
+    public IClientProxy All => this;
+    public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => this;
+    public IClientProxy Client(string connectionId) => this;
+    public IClientProxy Clients(IReadOnlyList<string> connectionIds) => this;
+    public IClientProxy Group(string groupName) => this;
+    public IClientProxy Groups(IReadOnlyList<string> groupNames) => this;
+    public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => this;
+    public IClientProxy User(string userId) => this;
+    public IClientProxy Users(IReadOnlyList<string> userIds) => this;
+
+    public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
+    {
+        Events.Enqueue((method, args.Length > 0 ? args[0] : null));
+        return Task.CompletedTask;
     }
 }

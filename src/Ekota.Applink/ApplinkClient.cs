@@ -13,6 +13,9 @@ public sealed class ApplinkClient
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
     public const string ApiVersion = "1.0";
 
+    /// <summary>Wait before the single retry of a transient code (system busy, throttled).</summary>
+    public static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
+
     /// <summary>Platform-side failures worth one retry.</summary>
     public static readonly IReadOnlySet<string> Transient = new HashSet<string>
     {
@@ -107,8 +110,21 @@ public sealed class ApplinkClient
             }
 
             var result = ApplinkResponse.From(data);
-            if (result.StatusCode == "S1000") return result;
-            if (attempt == 1 && Transient.Contains(result.StatusCode)) continue;
+            if (result.StatusCode == "S1000")
+            {
+                // A top-level S1000 can still carry a failed recipient (E1343 not whitelisted, for one).
+                // Ekota sends to one address at a time, so any failed entry is a failed send.
+                if (ApplinkResponse.FailedDestination(data) is { } failed)
+                {
+                    throw new ApplinkException(failed.StatusCode, failed.StatusDetail, service);
+                }
+                return result;
+            }
+            if (attempt == 1 && Transient.Contains(result.StatusCode))
+            {
+                await Task.Delay(RetryDelay, ct).ConfigureAwait(false);
+                continue;
+            }
             throw new ApplinkException(result.StatusCode, result.StatusDetail, service);
         }
     }
@@ -120,6 +136,20 @@ public sealed record ApplinkResponse(string StatusCode, string StatusDetail, str
     {
         if (data.ValueKind != JsonValueKind.Object) return new("", "", null);
         return new(Str(data, "statusCode") ?? "", Str(data, "statusDetail") ?? "", Str(data, "requestId"));
+    }
+
+    /// <summary>The first <c>destinationResponses</c> entry whose statusCode is not S1000, if any.</summary>
+    public static ApplinkResponse? FailedDestination(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("destinationResponses", out var entries)
+            || entries.ValueKind != JsonValueKind.Array) return null;
+        foreach (var entry in entries.EnumerateArray())
+        {
+            var item = From(entry);
+            if (item.StatusCode.Length > 0 && item.StatusCode != "S1000") return item; // no code: nothing to judge
+        }
+        return null;
     }
 
     private static string? Str(JsonElement e, string name) =>

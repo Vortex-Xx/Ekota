@@ -13,6 +13,9 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   simulator and dashboard endpoints) and its tests.
 - 12 Dec (Mahir): Claude Code added public-URL hardening (local-only demo endpoints, callback key, reply limits),
   `Server-Timing` measurement with `scripts/measure.ps1`, `scripts/golive-check.ps1`, and the README run steps.
+- 12 Dec (Mahir): Claude Code reviewed the API workstream code and fixed what it found (log redaction, settings
+  parsing, public outbox and DB view, reply limiting, unlock robustness, Applink per-recipient checks), with
+  regression tests in `tests/Ekota.Api.Tests/ReviewFixTests.cs`.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

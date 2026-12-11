@@ -26,12 +26,15 @@ public sealed class HttpCustodianClient(HttpClient http, IConfiguration config) 
             throw new InvalidOperationException($"Custodian /seal/issue returned HTTP {(int)response.StatusCode}");
         }
 
-        var body = await response.Content.ReadFromJsonAsync<IssueResponse>(ct)
-            ?? throw new InvalidOperationException("Custodian returned an empty body");
+        var body = await response.Content.ReadFromJsonAsync<IssueResponse>(ct);
+        if (body is not { Tag.Length: > 0, X.Length: > 0, Y.Length: > 0, WrappedDk.Length: > 0 })
+        {
+            throw new InvalidOperationException("Custodian /seal/issue answered without tag, x, y and wrappedDk");
+        }
         return new SealIssueResult(body.Tag, body.X, body.Y, Convert.FromBase64String(body.WrappedDk));
     }
 
     private sealed record IssueRequest(string BucketLabel, string ReporterId, string DataKey);
 
-    private sealed record IssueResponse(string Tag, string X, string Y, string WrappedDk);
+    private sealed record IssueResponse(string? Tag, string? X, string? Y, string? WrappedDk);
 }

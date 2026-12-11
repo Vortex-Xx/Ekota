@@ -12,15 +12,18 @@ DTO shapes are the frozen ones in `web/src/lib/contracts.ts`. JSON is camelCase;
 | `GET /api/cases` | `CaseView[]`, newest first |
 | `GET /api/cases/{id}` | `CaseView` or 404 |
 | `GET /api/factories` | `[{code, name, district}]` (synthetic demo factories 4821, 5307, 6150) |
-| `GET /api/db/sealed` | `[{id, tag, x, y, wrappedDk, nonce, ciphertext, createdDay, channel, opened}]`, byte fields as hex |
-| `GET /api/outbox` | `OutboundView[]`, newest first (last 100, in memory only) |
+| `GET /api/db/sealed` | `[{id, tag, x, y, wrappedDk, nonce, ciphertext, createdDay, channel, opened}]`, byte fields as hex. `x` and `y` are cut to their first 12 digits plus `...`: once a bucket opens, its k full shares would let anyone rebuild the secret |
+| `GET /api/outbox` | `OutboundView[]`, newest first (last 100, in memory only). Simulator messages in full; a message to a real subscriber shows only `to: "tel:***"`, `message: "(sent via Applink; text not shown)"`, and appears only once Applink accepted it |
 | `POST /api/demo/reset` | 204. Development builds only (`scripts/dev.ps1` sets this), and only from the laptop itself |
+| `GET /api/demo/ping` | 204 on the laptop, 403 through the tunnel. A harmless probe of the reset's guard (`scripts/golive-check.ps1`) |
+
+Any other `/api/...` path is a 404 (not the web app's `index.html`).
 
 ## Phone simulator
 
 Simulator addresses must look like `sim-01` (or `tel:sim-01`); anything else is a 400, so the simulator can
 never make the API text a real phone. The simulator answers only on the laptop (through Vite or localhost), not
-through the public URL, unless `EKOTA_PUBLIC_SIM=1`; otherwise it returns 403. Both calls wait until the report is processed and return the messages
+through the public URL, unless `EKOTA_PUBLIC_SIM=1` (`true` and `yes` work too); otherwise it returns 403. Both calls wait until the report is processed and return the messages
 that phone received during the call. The same messages also arrive live as `outbound` events.
 
 ```
@@ -39,7 +42,8 @@ Dial `*213*123*4821#` to skip the factory prompt, or `*213*123#` to be asked for
 
 Events `bucketUpdated` (BucketView), `caseOpened` (CaseView), `outbound` (OutboundView). The phone page should
 filter `outbound` by `to === "tel:sim-NN"`. An opening bucket sends `bucketUpdated` with `state: "Open"`
-followed by `caseOpened`.
+followed by `caseOpened`. `caseOpened` fires once per case: a report arriving after the unlock sends only
+`bucketUpdated` with the new count (refetch `GET /api/cases` for the case's `reportCount`).
 
 ## Custodian contract (implemented in `src/Ekota.Custodian`)
 
@@ -50,7 +54,9 @@ X-Custodian-Token: <CUSTODIAN_TOKEN>
   -> 200 {"tag": "<hex>", "x": "<base-10>", "y": "<base-10>", "wrappedDk": "<base64: nonce||ct||tag>"}
 ```
 
-The API reads `SEAL_THRESHOLD` (default 5) for k; the custodian must build its polynomial with the same k.
+The API reads `SEAL_THRESHOLD` (default 5, allowed 2 to 50; anything else stops startup) for k; the custodian
+must build its polynomial with the same k. A non-2xx answer, or a 200 missing any of the four fields, fails the
+report.
 The API decrypts with `SealCrypto.Decrypt(wrapKey, wrappedDk)` where `wrapKey = SealCrypto.DeriveWrapKey(s)`,
 so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0), dataKey)`.
 `tests/Ekota.Api.Tests/TestHost.cs` (`FakeCustodian`) is a reference for the expected behaviour.
@@ -58,7 +64,10 @@ so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0
 ## Notes
 
 - Every response carries `Server-Timing: app;dur=<ms>`; `scripts/measure.ps1` uses it for the proposal's p95.
-
+- Applink callbacks from a simulator address (`tel:sim-*`) are ignored unless they come from the laptop itself.
+- Replies to inbound SMS are capped (5 per sender per 10 minutes, 120 a minute overall). Over the cap only the
+  reply is skipped; the report is still sealed. A reply that Applink refuses is logged, and never stops a bucket
+  from opening.
 - The plan's `Outbox` table is kept in memory instead: a stored (phone, "Ref 7Q2K") log would link phones to
   buckets before they open.
 - The acceptance check "search for 4821 finds nothing" applies to the sealed tables and API views; the

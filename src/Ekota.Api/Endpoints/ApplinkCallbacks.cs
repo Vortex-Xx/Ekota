@@ -25,7 +25,7 @@ public static class ApplinkCallbacks
         {
             var body = await ReadAsync(req);
             if (body is { } b && IsOurs(req, b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
-                && Str(b, "sourceAddress") is { Length: > 0 } from)
+                && Str(b, "sourceAddress") is { Length: > 0 } from && IsAllowedSender(req, from, lf))
             {
                 queue.Enqueue(new SmsWork(from, Str(b, "message") ?? string.Empty));
             }
@@ -38,7 +38,7 @@ public static class ApplinkCallbacks
         {
             var body = await ReadAsync(req);
             if (body is { } b && IsOurs(req, b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
-                && Str(b, "sourceAddress") is { Length: > 0 } from
+                && Str(b, "sourceAddress") is { Length: > 0 } from && IsAllowedSender(req, from, lf)
                 && Str(b, "sessionId") is { Length: > 0 } sessionId)
             {
                 queue.Enqueue(new UssdWork(from, sessionId, Str(b, "ussdOperation") ?? string.Empty, Str(b, "message") ?? string.Empty));
@@ -88,6 +88,17 @@ public static class ApplinkCallbacks
         }
         if (string.IsNullOrEmpty(settings.ApplicationId) || Str(body, "applicationId") == settings.ApplicationId) return true;
         lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a callback for a different applicationId");
+        return false;
+    }
+
+    /// <summary>
+    /// Simulator phones (<c>tel:sim-*</c>) are answered over SignalR and skip the reply limit, so a callback may use
+    /// one only from the laptop itself (scripts/measure.ps1). Through the public URL they are ignored.
+    /// </summary>
+    private static bool IsAllowedSender(HttpRequest req, string from, ILoggerFactory lf)
+    {
+        if (!OutboundMessenger.IsSimulator(from) || AppEndpoints.IsLocalRequest(req.HttpContext)) return true;
+        lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a public callback from a simulator address");
         return false;
     }
 

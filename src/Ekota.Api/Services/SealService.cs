@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -96,7 +97,8 @@ public sealed class SealService(
     /// <summary>
     /// Opens every not-yet-opened report in the bucket once it holds k distinct shares, writes or updates
     /// the case, texts each newly opened reporter, and pushes <c>caseOpened</c>. Reports arriving after the
-    /// unlock are opened by calling this again.
+    /// unlock are opened by calling this again: they get their case-open SMS and a <c>bucketUpdated</c> with the new
+    /// count, while <c>caseOpened</c> fires once per case.
     /// </summary>
     public async Task<CaseView?> TryOpenAsync(string tag, CancellationToken ct = default)
     {
@@ -104,7 +106,7 @@ public sealed class SealService(
         if (bucket is null || bucket.Count < bucket.Threshold) return null;
 
         var rows = await db.SealedReports.Where(r => r.Tag == tag).OrderBy(r => r.Id).ToListAsync(ct);
-        var points = rows.Take(bucket.Threshold).Select(r => (BigInteger.Parse(r.X), BigInteger.Parse(r.Y))).ToList();
+        var points = rows.Take(bucket.Threshold).Select(r => (BigInteger.Parse(r.X, CultureInfo.InvariantCulture), BigInteger.Parse(r.Y, CultureInfo.InvariantCulture))).ToList();
         var now = clock.GetUtcNow();
 
         var opened = new List<SealedPayload>();
@@ -134,8 +136,10 @@ public sealed class SealService(
         }
 
         var record = await db.Cases.FirstOrDefaultAsync(c => c.Tag == tag, ct);
+        var created = record is null;
         if (record is null)
         {
+            if (opened.Count == 0) return null; // nothing to open and no case: cannot happen with k >= 1
             var first = opened[0];
             record = new CaseRecord
             {
@@ -157,7 +161,7 @@ public sealed class SealService(
 
         var view = record.ToView();
         await live.BucketUpdatedAsync(new BucketView(bucket.Tag, bucket.Count, bucket.Threshold, bucket.State));
-        await live.CaseOpenedAsync(view);
+        if (created) await live.CaseOpenedAsync(view);
 
         foreach (var payload in opened)
         {
@@ -204,4 +208,7 @@ public sealed class SealSettings
 {
     /// <summary>k. Must equal the custodian's threshold (both read SEAL_THRESHOLD).</summary>
     public int Threshold { get; init; } = 5;
+
+    public const int MinThreshold = 2;
+    public const int MaxThreshold = 50;
 }
