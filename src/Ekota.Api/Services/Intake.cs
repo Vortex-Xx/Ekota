@@ -49,8 +49,11 @@ public sealed class IntakeWorker(IntakeQueue queue, IServiceScopeFactory scopes,
         {
             try
             {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<IntakeProcessor>().ProcessAsync(work, stoppingToken);
+                log.LogInformation("Intake {Kind} processed in {Ms:0.0} ms",
+                    work.GetType().Name, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 work.Done?.TrySetResult();
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
@@ -70,6 +73,8 @@ public sealed class IntakeProcessor(
     UssdSessionStore sessions,
     EkotaDbContext db,
     LiveFeed live,
+    ReplyLimiter limiter,
+    ILogger<IntakeProcessor> log,
     TimeProvider clock)
 {
     private static readonly TimeSpan Bst = TimeSpan.FromHours(6);
@@ -85,6 +90,14 @@ public sealed class IntakeProcessor(
 
     private async Task ProcessSmsAsync(SmsWork work, CancellationToken ct)
     {
+        // Every inbound SMS costs us an outbound one. Cap replies per sender and overall, so a flood of
+        // forged callbacks cannot turn Ekota into an SMS cannon. The simulator is exempt.
+        if (!OutboundMessenger.IsSimulator(work.From) && !limiter.Allow(work.From))
+        {
+            log.LogWarning("Inbound SMS dropped: reply limit reached");
+            return;
+        }
+
         switch (SmsParser.Parse(work.Text))
         {
             case SmsReport r:
@@ -190,6 +203,57 @@ public sealed class UssdSessionStore(TimeProvider clock)
     public void Remove(string key) => _items.TryRemove(key, out _);
 
     public void Clear() => _items.Clear();
+}
+
+/// <summary>
+/// Sliding-window limits on replies to inbound SMS: <see cref="PerSender"/> per sender per
+/// <see cref="Window"/>, and <see cref="GlobalPerMinute"/> overall. Case-open notifications are not limited.
+/// </summary>
+public sealed class ReplyLimiter(TimeProvider clock)
+{
+    public const int PerSender = 5;
+    public const int GlobalPerMinute = 120;
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
+
+    private readonly Dictionary<string, Queue<DateTimeOffset>> _bySender = new();
+    private readonly Queue<DateTimeOffset> _global = new();
+    private readonly object _gate = new();
+
+    public bool Allow(string sender)
+    {
+        var now = clock.GetUtcNow();
+        lock (_gate)
+        {
+            Prune(_global, now - TimeSpan.FromMinutes(1));
+            if (_global.Count >= GlobalPerMinute) return false;
+
+            if (!_bySender.TryGetValue(sender, out var times))
+            {
+                if (_bySender.Count > 10_000) PruneAll(now);
+                _bySender[sender] = times = new Queue<DateTimeOffset>();
+            }
+            Prune(times, now - Window);
+            if (times.Count >= PerSender) return false;
+
+            times.Enqueue(now);
+            _global.Enqueue(now);
+            return true;
+        }
+    }
+
+    private void PruneAll(DateTimeOffset now)
+    {
+        foreach (var (key, times) in _bySender.ToList())
+        {
+            Prune(times, now - Window);
+            if (times.Count == 0) _bySender.Remove(key);
+        }
+    }
+
+    private static void Prune(Queue<DateTimeOffset> times, DateTimeOffset cutoff)
+    {
+        while (times.Count > 0 && times.Peek() <= cutoff) times.Dequeue();
+    }
 }
 
 /// <summary>Applink may deliver a callback more than once: process each requestId once.</summary>

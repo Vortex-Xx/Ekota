@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Ekota.Api.Endpoints;
 using Ekota.Api.Services;
@@ -46,6 +48,7 @@ builder.Services.AddSingleton<LiveFeed>();
 builder.Services.AddSingleton<OutboxLog>();
 builder.Services.AddSingleton<UssdSessionStore>();
 builder.Services.AddSingleton<RequestDeduper>();
+builder.Services.AddSingleton<ReplyLimiter>();
 builder.Services.AddSingleton<IntakeQueue>();
 builder.Services.AddScoped<IOutboundMessenger, OutboundMessenger>();
 builder.Services.AddScoped<IntakeProcessor>();
@@ -59,6 +62,23 @@ using (var scope = app.Services.CreateScope())
 }
 app.Logger.LogInformation("{Applink}", applinkSettings.Describe());
 
+// "Server-Timing: app;dur=<ms>" on every response (read by scripts/measure.ps1), and a log line per Applink callback.
+app.Use(async (ctx, next) =>
+{
+    var started = Stopwatch.GetTimestamp();
+    ctx.Response.OnStarting(() =>
+    {
+        ctx.Response.Headers["Server-Timing"] = $"app;dur={Stopwatch.GetElapsedTime(started).TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)}";
+        return Task.CompletedTask;
+    });
+    await next();
+    if (ApplinkCallbacks.Paths.Contains(ctx.Request.Path.Value))
+    {
+        app.Logger.LogInformation("Callback {Path} answered {Status} in {Ms:0.0} ms",
+            ctx.Request.Path.Value, ctx.Response.StatusCode, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+});
+
 app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles(); // web/ builds into wwwroot
@@ -66,7 +86,9 @@ app.UseStaticFiles(); // web/ builds into wwwroot
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ekota-api" }));
 app.MapApplinkCallbacks();
 app.MapDashboardApi();
-app.MapSimulator();
+// The simulator and demo reset answer only on the laptop itself, never through the tunnel, unless
+// EKOTA_PUBLIC_SIM=1 opens the simulator (not the reset) to the public URL for judges to try.
+app.MapSimulator(allowPublic: config.GetValue("EKOTA_PUBLIC_SIM", false));
 if (app.Environment.IsDevelopment())
 {
     app.MapDemo();

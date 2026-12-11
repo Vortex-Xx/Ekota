@@ -11,6 +11,8 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
 - 12 Dec (Mahir): Claude Code wrote the API workstream on `feat/api` (SMS parser, USSD state machine, EF Core
   model, Applink client adapted from the official C# template, intake pipeline, seal orchestration, callbacks,
   simulator and dashboard endpoints) and its tests.
+- 12 Dec (Mahir): Claude Code added public-URL hardening (local-only demo endpoints, callback key, reply limits),
+  `Server-Timing` measurement with `scripts/measure.ps1`, `scripts/golive-check.ps1`, and the README run steps.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

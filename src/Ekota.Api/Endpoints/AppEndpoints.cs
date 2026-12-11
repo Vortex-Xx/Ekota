@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Ekota.Api.Services;
 using Ekota.Core.Contracts;
@@ -42,10 +43,13 @@ public static partial class AppEndpoints
     }
 
     // ---------- Simulator (web phone) ----------
-    public static void MapSimulator(this IEndpointRouteBuilder app)
+    public static void MapSimulator(this IEndpointRouteBuilder app, bool allowPublic)
     {
+        var sim = app.MapGroup("/api/sim");
+        if (!allowPublic) sim.AddEndpointFilter(LocalOnly);
+
         // POST /api/sim/sms {from: "sim-01", text: "ekota 4821 1 1"} -> {messages: OutboundView[]}
-        app.MapPost("/api/sim/sms", async (SimSms body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
+        sim.MapPost("/sms", async (SimSms body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
         {
             if (SimAddress(body.From) is not { } from) return BadSim();
             var started = clock.GetUtcNow();
@@ -54,7 +58,7 @@ public static partial class AppEndpoints
         });
 
         // POST /api/sim/ussd {phone: "sim-01", sessionId, input, op: "mo-init"|"mo-cont"} -> {sessionId, messages}
-        app.MapPost("/api/sim/ussd", async (SimUssd body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
+        sim.MapPost("/ussd", async (SimUssd body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
         {
             if (SimAddress(body.Phone) is not { } from) return BadSim();
             if (body.Op is not ("mo-init" or "mo-cont")) return Results.BadRequest(new { error = "op must be mo-init or mo-cont" });
@@ -68,8 +72,8 @@ public static partial class AppEndpoints
     // ---------- Demo ----------
     public static void MapDemo(this IEndpointRouteBuilder app)
     {
-        // Clears reports, buckets, cases and refs; keeps factories.
-        app.MapPost("/api/demo/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
+        // Clears reports, buckets, cases and refs; keeps factories. Never reachable through the tunnel.
+        app.MapGroup("/api/demo").AddEndpointFilter(LocalOnly).MapPost("/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
         {
             await db.RefCodes.ExecuteDeleteAsync();
             await db.SealedReports.ExecuteDeleteAsync();
@@ -80,6 +84,26 @@ public static partial class AppEndpoints
             return Results.NoContent();
         });
     }
+
+    /// <summary>
+    /// True only for a request made on this machine: a loopback peer, a localhost Host header, and none of the
+    /// headers a reverse proxy or tunnel (Caddy, ngrok, cloudflared) adds. The Vite dev proxy passes.
+    /// </summary>
+    public static bool IsLocalRequest(HttpContext ctx)
+    {
+        var headers = ctx.Request.Headers;
+        if (ProxyHeaders.Any(headers.ContainsKey)) return false;
+        if (ctx.Connection.RemoteIpAddress is { } remote && !IPAddress.IsLoopback(remote)) return false;
+        return ctx.Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]" or "::1";
+    }
+
+    private static readonly string[] ProxyHeaders =
+        ["X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "Via"];
+
+    private static ValueTask<object?> LocalOnly(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next) =>
+        IsLocalRequest(ctx.HttpContext)
+            ? next(ctx)
+            : ValueTask.FromResult<object?>(Results.Json(new { error = "available on the demo laptop only" }, statusCode: 403));
 
     /// <summary>
     /// The simulator may only use <c>tel:sim-*</c> addresses, so it can never make the API text a real phone.
