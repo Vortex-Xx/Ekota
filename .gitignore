@@ -1,0 +1,21 @@
+# secrets
+.env
+*.env
+!.env.example
+# .NET
+bin/
+obj/
+*.user
+.vs/
+*.db
+*.db-shm
+*.db-wal
+# web
+node_modules/
+web/dist/
+src/Ekota.Api/wwwroot/
+# Applink skill is proprietary (hSenid licence): installed locally by scripts/setup.ps1, never committed
+.claude/skills/applink/
+# misc
+.DS_Store
+Thumbs.db

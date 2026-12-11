@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Ekota.Core\Ekota.Core.csproj" />
+    <ProjectReference Include="..\Ekota.Seal\Ekota.Seal.csproj" />
+    <ProjectReference Include="..\Ekota.Applink\Ekota.Applink.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

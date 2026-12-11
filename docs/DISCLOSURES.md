@@ -1,0 +1,20 @@
+# Disclosures (AppQuest 2.0 rules: declare earlier work, open-source and AI tool use)
+
+## Earlier work
+None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2026).
+
+## AI tools
+- Claude (Anthropic) was used for research, planning, the project skeleton and coding assistance via Claude Code.
+- Every team member records significant AI-assisted work here as it happens.
+- 11 Dec (Mahir): Claude Code verified the skeleton builds and tests pass, made `scripts/setup.ps1` robust to
+  native-tool stderr on Windows PowerShell 5.1, and set up the Git repository and branches.
+
+## Open-source libraries and services
+- .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)
+- React, Vite, TypeScript, @microsoft/signalr (MIT)
+- xUnit (Apache-2.0)
+- Applink-as-a-Skill by hSenid Mobile: used locally as a development aid under its licence; not redistributed in this repo.
+- Render (hosting of the public front door), ngrok or Cloudflare Tunnel (tunnelling)
+
+## Data
+Only synthetic test data. No real subscriber data is used.
