@@ -1,0 +1,108 @@
+using System.Text.RegularExpressions;
+using Ekota.Api.Services;
+using Ekota.Core.Contracts;
+using Ekota.Core.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ekota.Api.Endpoints;
+
+public static partial class AppEndpoints
+{
+    // ---------- Dashboard API (see web/src/lib/contracts.ts) ----------
+    public static void MapDashboardApi(this IEndpointRouteBuilder app)
+    {
+        // Sealed buckets show only tag and count: factory, issue and scope appear only on a case.
+        app.MapGet("/api/buckets", async (EkotaDbContext db) =>
+            (await db.Buckets.AsNoTracking().ToListAsync())
+                .OrderBy(b => b.State).ThenByDescending(b => b.Count).ThenBy(b => b.Tag)
+                .Select(b => new BucketView(b.Tag, b.Count, b.Threshold, b.State)));
+
+        app.MapGet("/api/cases", async (EkotaDbContext db) =>
+            (await db.Cases.AsNoTracking().ToListAsync())
+                .OrderByDescending(c => c.OpenedAt)
+                .Select(c => c.ToView()));
+
+        app.MapGet("/api/cases/{id:guid}", async (Guid id, EkotaDbContext db) =>
+            await db.Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) is { } c
+                ? Results.Ok(c.ToView())
+                : Results.NotFound());
+
+        app.MapGet("/api/factories", async (EkotaDbContext db) =>
+            await db.Factories.AsNoTracking().OrderBy(f => f.Code).ToListAsync());
+
+        // The "even we can't read it" view: raw sealed rows, byte fields as hex.
+        app.MapGet("/api/db/sealed", async (EkotaDbContext db) =>
+            (await db.SealedReports.AsNoTracking().OrderByDescending(r => r.Id).Take(500).ToListAsync())
+                .Select(r => new SealedRowView(
+                    r.Id, r.Tag, r.X, r.Y,
+                    Convert.ToHexString(r.WrappedDk), Convert.ToHexString(r.Nonce), Convert.ToHexString(r.Ciphertext),
+                    r.CreatedDay.ToString("yyyy-MM-dd"), r.Channel.ToString(), r.OpenedAt is not null)));
+
+        app.MapGet("/api/outbox", (OutboxLog outbox) => outbox.Recent());
+    }
+
+    // ---------- Simulator (web phone) ----------
+    public static void MapSimulator(this IEndpointRouteBuilder app)
+    {
+        // POST /api/sim/sms {from: "sim-01", text: "ekota 4821 1 1"} -> {messages: OutboundView[]}
+        app.MapPost("/api/sim/sms", async (SimSms body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
+        {
+            if (SimAddress(body.From) is not { } from) return BadSim();
+            var started = clock.GetUtcNow();
+            await queue.EnqueueAndWaitAsync(new SmsWork(from, body.Text ?? string.Empty));
+            return Results.Ok(new { from, messages = outbox.For(from, started) });
+        });
+
+        // POST /api/sim/ussd {phone: "sim-01", sessionId, input, op: "mo-init"|"mo-cont"} -> {sessionId, messages}
+        app.MapPost("/api/sim/ussd", async (SimUssd body, IntakeQueue queue, OutboxLog outbox, TimeProvider clock) =>
+        {
+            if (SimAddress(body.Phone) is not { } from) return BadSim();
+            if (body.Op is not ("mo-init" or "mo-cont")) return Results.BadRequest(new { error = "op must be mo-init or mo-cont" });
+            var sessionId = string.IsNullOrWhiteSpace(body.SessionId) ? Guid.NewGuid().ToString("N") : body.SessionId.Trim();
+            var started = clock.GetUtcNow();
+            await queue.EnqueueAndWaitAsync(new UssdWork(from, sessionId, body.Op, body.Input ?? string.Empty));
+            return Results.Ok(new { sessionId, messages = outbox.For(from, started) });
+        });
+    }
+
+    // ---------- Demo ----------
+    public static void MapDemo(this IEndpointRouteBuilder app)
+    {
+        // Clears reports, buckets, cases and refs; keeps factories.
+        app.MapPost("/api/demo/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
+        {
+            await db.RefCodes.ExecuteDeleteAsync();
+            await db.SealedReports.ExecuteDeleteAsync();
+            await db.Cases.ExecuteDeleteAsync();
+            await db.Buckets.ExecuteDeleteAsync();
+            outbox.Clear();
+            sessions.Clear();
+            return Results.NoContent();
+        });
+    }
+
+    /// <summary>
+    /// The simulator may only use <c>tel:sim-*</c> addresses, so it can never make the API text a real phone.
+    /// Accepts "sim-01" or "tel:sim-01".
+    /// </summary>
+    public static string? SimAddress(string? value)
+    {
+        var v = (value ?? string.Empty).Trim();
+        if (!v.StartsWith("tel:", StringComparison.OrdinalIgnoreCase)) v = "tel:" + v;
+        v = "tel:" + v[4..].ToLowerInvariant();
+        return SimAddressRegex().IsMatch(v) ? v : null;
+    }
+
+    [GeneratedRegex("^tel:sim-[a-z0-9-]{1,32}$")]
+    private static partial Regex SimAddressRegex();
+
+    private static IResult BadSim() => Results.BadRequest(new { error = "simulator addresses look like sim-01" });
+}
+
+public sealed record SimSms(string? From, string? Text);
+
+public sealed record SimUssd(string? Phone, string? SessionId, string? Input, string? Op);
+
+public sealed record SealedRowView(
+    long Id, string Tag, string X, string Y, string WrappedDk, string Nonce, string Ciphertext,
+    string CreatedDay, string Channel, bool Opened);

@@ -1,15 +1,72 @@
+using Microsoft.Extensions.Configuration;
+
 namespace Ekota.Applink;
 
-// OWNER: Mahir. Replace with a client adapted from the official C# templates in
-// .claude/skills/applink/templates/csharp (installed by scripts/setup.ps1). Rules that must hold:
-//  - branch on statusCode, never on HTTP status (Applink returns 200 for errors)
-//  - destinationAddresses is always an array; addresses are "tel:880..." without "+"
-//  - credentials only from environment variables; never logged, never sent to the browser
-
+/// <summary>
+/// Applink configuration, read once from the environment (see .env.example). SERVER-SIDE ONLY:
+/// the credentials are never logged and never sent to the browser.
+///
+/// One URL per provisioned service, as the Applink skill requires: an unset URL means that service is
+/// not enabled and the client refuses to call it (instead of getting E1309 from the platform).
+/// In Mock mode an unset URL falls back to APPLINK_BASE_URL + the service path, so the local mock
+/// covers every service.
+/// </summary>
 public sealed class ApplinkSettings
 {
     public string Mode { get; set; } = "Mock";                 // APPLINK_MODE: Mock | Live
     public string ApplicationId { get; set; } = string.Empty;  // APPLINK_APP_ID
     public string Password { get; set; } = string.Empty;       // APPLINK_PASSWORD (never log)
     public string BaseUrl { get; set; } = "http://127.0.0.1:8089"; // APPLINK_BASE_URL (mock default port)
+    public string? SmsSendUrl { get; set; }                    // APPLINK_SMS_SEND_URL
+    public string? UssdSendUrl { get; set; }                   // APPLINK_USSD_SEND_URL (not provisioned yet)
+
+    public bool IsLive => Mode.Equals("Live", StringComparison.OrdinalIgnoreCase);
+
+    public static ApplinkSettings FromConfiguration(IConfiguration config)
+    {
+        var s = new ApplinkSettings
+        {
+            Mode = Value(config, "APPLINK_MODE") ?? "Mock",
+            ApplicationId = Value(config, "APPLINK_APP_ID") ?? string.Empty,
+            Password = Value(config, "APPLINK_PASSWORD") ?? string.Empty,
+        };
+        s.BaseUrl = (Value(config, "APPLINK_BASE_URL") ?? s.BaseUrl).TrimEnd('/');
+        s.SmsSendUrl = Value(config, "APPLINK_SMS_SEND_URL")?.TrimEnd('/');
+        s.UssdSendUrl = Value(config, "APPLINK_USSD_SEND_URL")?.TrimEnd('/');
+        return s;
+    }
+
+    /// <summary>Fails startup in Live mode when a credential is missing.</summary>
+    public bool Validate(out string error)
+    {
+        error = string.Empty;
+        if (!IsLive) return true;
+        if (string.IsNullOrWhiteSpace(ApplicationId)) error = "APPLINK_APP_ID is required when APPLINK_MODE=Live";
+        else if (string.IsNullOrWhiteSpace(Password)) error = "APPLINK_PASSWORD is required when APPLINK_MODE=Live";
+        else if (string.IsNullOrWhiteSpace(SmsSendUrl)) error = "APPLINK_SMS_SEND_URL is required when APPLINK_MODE=Live";
+        return error.Length == 0;
+    }
+
+    public string RequireEndpoint(string service) => service switch
+    {
+        "sms-send" => SmsSendUrl ?? MockFallback("/sms/send", "APPLINK_SMS_SEND_URL"),
+        "ussd-send" => UssdSendUrl ?? MockFallback("/ussd/send", "APPLINK_USSD_SEND_URL"),
+        _ => throw new ArgumentException($"[applink] Unknown service '{service}'", nameof(service)),
+    };
+
+    /// <summary>Safe to log: no credentials.</summary>
+    public string Describe() =>
+        $"Applink{{mode={Mode}, applicationId={ApplicationId}, password=***, sms={(SmsSendUrl ?? (IsLive ? "off" : BaseUrl + "/sms/send"))}, " +
+        $"ussd={(UssdSendUrl ?? (IsLive ? "off" : BaseUrl + "/ussd/send"))}}}";
+
+    private string MockFallback(string path, string variable) => IsLive
+        ? throw new InvalidOperationException(
+            $"[applink] {variable} is not set, so this service is not enabled for the application.")
+        : BaseUrl + path;
+
+    private static string? Value(IConfiguration config, string key)
+    {
+        var v = config[key]?.Trim();
+        return string.IsNullOrEmpty(v) ? null : v;
+    }
 }

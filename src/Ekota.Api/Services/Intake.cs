@@ -1,0 +1,212 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using Channel = Ekota.Core.Contracts.Channel;
+using Ekota.Core;
+using Ekota.Core.Contracts;
+using Ekota.Core.Data;
+using Ekota.Core.Intake;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace Ekota.Api.Services;
+
+public abstract record IntakeWork
+{
+    /// <summary>Set by the simulator endpoints, which wait for the result. Applink callbacks never wait.</summary>
+    public TaskCompletionSource? Done { get; init; }
+}
+
+public sealed record SmsWork(string From, string Text) : IntakeWork;
+
+public sealed record UssdWork(string From, string SessionId, string Operation, string Message) : IntakeWork;
+
+/// <summary>Callbacks acknowledge Applink first, then drop work here.</summary>
+public sealed class IntakeQueue
+{
+    private readonly System.Threading.Channels.Channel<IntakeWork> _channel = System.Threading.Channels.Channel.CreateUnbounded<IntakeWork>(new() { SingleReader = true });
+
+    public ChannelReader<IntakeWork> Reader => _channel.Reader;
+
+    public void Enqueue(IntakeWork work) => _channel.Writer.TryWrite(work);
+
+    public Task EnqueueAndWaitAsync(IntakeWork work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _channel.Writer.TryWrite(work with { Done = done });
+        return done.Task;
+    }
+}
+
+/// <summary>
+/// Processes intake one item at a time. A single reader keeps bucket counts and the (tag, x) dedupe
+/// race-free without locks, which is plenty for one instance.
+/// </summary>
+public sealed class IntakeWorker(IntakeQueue queue, IServiceScopeFactory scopes, ILogger<IntakeWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var work in queue.Reader.ReadAllAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<IntakeProcessor>().ProcessAsync(work, stoppingToken);
+                work.Done?.TrySetResult();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                // Exception type and message only: never the message body or the sender.
+                log.LogError("Intake {Kind} failed: {Error}: {Message}", work.GetType().Name, ex.GetType().Name, ex.Message);
+                work.Done?.TrySetException(ex);
+            }
+        }
+    }
+}
+
+/// <summary>Flow A (SMS) and Flow B (USSD) from the plan. Transport-agnostic.</summary>
+public sealed class IntakeProcessor(
+    ISealService seal,
+    IOutboundMessenger messenger,
+    UssdSessionStore sessions,
+    EkotaDbContext db,
+    LiveFeed live,
+    TimeProvider clock)
+{
+    private static readonly TimeSpan Bst = TimeSpan.FromHours(6);
+
+    public Task ProcessAsync(IntakeWork work, CancellationToken ct) => work switch
+    {
+        SmsWork sms => ProcessSmsAsync(sms, ct),
+        UssdWork ussd => ProcessUssdAsync(ussd, ct),
+        _ => Task.CompletedTask,
+    };
+
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(Bst).DateTime);
+
+    private async Task ProcessSmsAsync(SmsWork work, CancellationToken ct)
+    {
+        switch (SmsParser.Parse(work.Text))
+        {
+            case SmsReport r:
+                var outcome = await SealAndPublishAsync(new ReportIntake(r.FactoryCode, r.Issue, r.Scope, work.From, Channel.Sms, Today), ct);
+                await messenger.SendSmsAsync(work.From, Messages.SmsSealed(outcome.RefCode), ct);
+                if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
+                break;
+
+            case SmsStatus s:
+                var state = await db.RefCodes
+                    .Where(x => x.RefCode == s.RefCode)
+                    .Join(db.Buckets, x => x.Tag, b => b.Tag, (_, b) => (BucketState?)b.State)
+                    .FirstOrDefaultAsync(ct);
+                var reply = state switch
+                {
+                    BucketState.Open => Messages.SmsStatusOpen(s.RefCode),
+                    BucketState.Sealed => Messages.SmsStatusSealed(s.RefCode), // never reveals the count
+                    _ => Messages.SmsHelp,
+                };
+                await messenger.SendSmsAsync(work.From, reply, ct);
+                break;
+
+            default:
+                await messenger.SendSmsAsync(work.From, Messages.SmsHelp, ct);
+                break;
+        }
+    }
+
+    private async Task ProcessUssdAsync(UssdWork work, CancellationToken ct)
+    {
+        var key = $"{work.From}|{work.SessionId}";
+        UssdStep step;
+        switch (work.Operation)
+        {
+            case "mo-init":
+                step = UssdFlow.Start(work.Message);
+                break;
+            case "mo-cont":
+                step = UssdFlow.Next(sessions.Get(key), work.Message);
+                break;
+            default:
+                sessions.Remove(key); // the platform ended or aborted the session
+                return;
+        }
+
+        switch (step)
+        {
+            case UssdContinue c:
+                sessions.Set(key, c.Session);
+                await messenger.SendUssdAsync(work.From, work.SessionId, c.Screen, final: false, ct);
+                break;
+
+            case UssdEnd e:
+                sessions.Remove(key);
+                await messenger.SendUssdAsync(work.From, work.SessionId, e.Screen, final: true, ct);
+                break;
+
+            case UssdSubmit s:
+                sessions.Remove(key);
+                var outcome = await SealAndPublishAsync(new ReportIntake(s.FactoryCode, s.Issue, s.Scope, work.From, Channel.Ussd, Today), ct);
+                await messenger.SendUssdAsync(work.From, work.SessionId, Messages.UssdSealed(outcome.RefCode), final: true, ct);
+                if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
+                break;
+        }
+    }
+
+    private async Task<SealOutcome> SealAndPublishAsync(ReportIntake report, CancellationToken ct)
+    {
+        var outcome = await seal.SealAsync(report, ct);
+        // An opening bucket is pushed by TryOpenAsync, together with caseOpened.
+        if (!outcome.WasDuplicate && !outcome.Opened)
+        {
+            await live.BucketUpdatedAsync(new BucketView(outcome.Tag, outcome.Count, outcome.Threshold, BucketState.Sealed));
+        }
+        return outcome;
+    }
+}
+
+/// <summary>USSD session state keyed on sender + sessionId, 2-minute sliding TTL, memory only.</summary>
+public sealed class UssdSessionStore(TimeProvider clock)
+{
+    public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(2);
+    private readonly ConcurrentDictionary<string, (UssdSession Session, DateTimeOffset Expires)> _items = new();
+
+    public UssdSession? Get(string key)
+    {
+        if (!_items.TryGetValue(key, out var entry)) return null;
+        if (entry.Expires > clock.GetUtcNow()) return entry.Session;
+        _items.TryRemove(key, out _);
+        return null;
+    }
+
+    public void Set(string key, UssdSession session)
+    {
+        var now = clock.GetUtcNow();
+        if (_items.Count > 1000)
+        {
+            foreach (var (k, v) in _items) if (v.Expires <= now) _items.TryRemove(k, out _);
+        }
+        _items[key] = (session, now + Ttl);
+    }
+
+    public void Remove(string key) => _items.TryRemove(key, out _);
+
+    public void Clear() => _items.Clear();
+}
+
+/// <summary>Applink may deliver a callback more than once: process each requestId once.</summary>
+public sealed class RequestDeduper(IMemoryCache cache)
+{
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(30);
+    private readonly object _gate = new();
+
+    /// <summary>True the first time a requestId is seen. A missing requestId is always processed.</summary>
+    public bool FirstSeen(string? requestId)
+    {
+        if (string.IsNullOrEmpty(requestId)) return true;
+        lock (_gate)
+        {
+            if (cache.TryGetValue("applink-req:" + requestId, out _)) return false;
+            cache.Set("applink-req:" + requestId, true, Window);
+            return true;
+        }
+    }
+}

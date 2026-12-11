@@ -8,6 +8,9 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
 - Every team member records significant AI-assisted work here as it happens.
 - 11 Dec (Mahir): Claude Code verified the skeleton builds and tests pass, made `scripts/setup.ps1` robust to
   native-tool stderr on Windows PowerShell 5.1, and set up the Git repository and branches.
+- 12 Dec (Mahir): Claude Code wrote the API workstream on `feat/api` (SMS parser, USSD state machine, EF Core
+  model, Applink client adapted from the official C# template, intake pipeline, seal orchestration, callbacks,
+  simulator and dashboard endpoints) and its tests.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)
