@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ekota.Api.Services;
 using Ekota.Applink;
@@ -12,12 +14,17 @@ public static class ApplinkCallbacks
 {
     public static readonly object Ack = new { statusCode = "S1000", statusDetail = "Success" };
 
+    public static readonly IReadOnlySet<string?> Paths = new HashSet<string?>
+    {
+        "/sms/receive", "/sms/report", "/ussd/receive", "/subscription/notify",
+    };
+
     public static void MapApplinkCallbacks(this IEndpointRouteBuilder app)
     {
         app.MapPost("/sms/receive", async (HttpRequest req, IntakeQueue queue, RequestDeduper dedupe, ApplinkSettings settings, ILoggerFactory lf) =>
         {
             var body = await ReadAsync(req);
-            if (body is { } b && IsOurs(b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
+            if (body is { } b && IsOurs(req, b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
                 && Str(b, "sourceAddress") is { Length: > 0 } from)
             {
                 queue.Enqueue(new SmsWork(from, Str(b, "message") ?? string.Empty));
@@ -30,7 +37,7 @@ public static class ApplinkCallbacks
         app.MapPost("/ussd/receive", async (HttpRequest req, IntakeQueue queue, RequestDeduper dedupe, ApplinkSettings settings, ILoggerFactory lf) =>
         {
             var body = await ReadAsync(req);
-            if (body is { } b && IsOurs(b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
+            if (body is { } b && IsOurs(req, b, settings, lf) && dedupe.FirstSeen(Str(b, "requestId"))
                 && Str(b, "sourceAddress") is { Length: > 0 } from
                 && Str(b, "sessionId") is { Length: > 0 } sessionId)
             {
@@ -44,7 +51,7 @@ public static class ApplinkCallbacks
             // The body carries our Applink password: read only the two fields we need, log neither the
             // raw payload nor the password.
             var body = await ReadAsync(req);
-            if (body is { } b && IsOurs(b, settings, lf))
+            if (body is { } b && IsOurs(req, b, settings, lf))
             {
                 lf.CreateLogger("Ekota.Subscription").LogInformation("Subscription notify status={Status} subscriber={Subscriber}",
                     Str(b, "status"), ApplinkClient.MaskAddress(Str(b, "subscriberId")));
@@ -66,9 +73,19 @@ public static class ApplinkCallbacks
         }
     }
 
-    /// <summary>Ignore callbacks addressed to another application (when our id is configured).</summary>
-    private static bool IsOurs(JsonElement body, ApplinkSettings settings, ILoggerFactory lf)
+    /// <summary>
+    /// Ignore callbacks without our callback key (when one is configured) or addressed to another application
+    /// (when our id is configured). Still acknowledged, so nothing tells a forger which check failed.
+    /// </summary>
+    private static bool IsOurs(HttpRequest req, JsonElement body, ApplinkSettings settings, ILoggerFactory lf)
     {
+        if (settings.CallbackKey is { } expected
+            && !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(req.Query["key"].ToString()), Encoding.UTF8.GetBytes(expected)))
+        {
+            lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a callback without the callback key");
+            return false;
+        }
         if (string.IsNullOrEmpty(settings.ApplicationId) || Str(body, "applicationId") == settings.ApplicationId) return true;
         lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a callback for a different applicationId");
         return false;

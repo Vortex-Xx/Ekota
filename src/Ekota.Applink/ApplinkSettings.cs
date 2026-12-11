@@ -20,6 +20,12 @@ public sealed class ApplinkSettings
     public string? SmsSendUrl { get; set; }                    // APPLINK_SMS_SEND_URL
     public string? UssdSendUrl { get; set; }                   // APPLINK_USSD_SEND_URL (not provisioned yet)
 
+    /// <summary>
+    /// APPLINK_CALLBACK_KEY (optional, never log). Applink does not sign callbacks, so when this is set the
+    /// receive URLs registered in the portal carry <c>?key=&lt;value&gt;</c> and callbacks without it are ignored.
+    /// </summary>
+    public string? CallbackKey { get; set; }
+
     public bool IsLive => Mode.Equals("Live", StringComparison.OrdinalIgnoreCase);
 
     public static ApplinkSettings FromConfiguration(IConfiguration config)
@@ -33,6 +39,7 @@ public sealed class ApplinkSettings
         s.BaseUrl = (Value(config, "APPLINK_BASE_URL") ?? s.BaseUrl).TrimEnd('/');
         s.SmsSendUrl = Value(config, "APPLINK_SMS_SEND_URL")?.TrimEnd('/');
         s.UssdSendUrl = Value(config, "APPLINK_USSD_SEND_URL")?.TrimEnd('/');
+        s.CallbackKey = Value(config, "APPLINK_CALLBACK_KEY");
         return s;
     }
 
@@ -57,7 +64,7 @@ public sealed class ApplinkSettings
     /// <summary>Safe to log: no credentials.</summary>
     public string Describe() =>
         $"Applink{{mode={Mode}, applicationId={ApplicationId}, password=***, sms={(SmsSendUrl ?? (IsLive ? "off" : BaseUrl + "/sms/send"))}, " +
-        $"ussd={(UssdSendUrl ?? (IsLive ? "off" : BaseUrl + "/ussd/send"))}}}";
+        $"ussd={(UssdSendUrl ?? (IsLive ? "off" : BaseUrl + "/ussd/send"))}, callbackKey={(CallbackKey is null ? "off" : "on")}}}";
 
     private string MockFallback(string path, string variable) => IsLive
         ? throw new InvalidOperationException(

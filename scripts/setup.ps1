@@ -20,8 +20,12 @@ if (-not (Test-Path ".claude/skills/applink")) {
 # Local secrets
 if (-not (Test-Path ".env")) {
   Copy-Item .env.example .env
-  $key = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 } | ForEach-Object { [byte]$_ }))
-  $tok = [Guid]::NewGuid().ToString("N")
+  # Cryptographically secure randomness (Get-Random is not): the custodian key must be unguessable.
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $keyBytes = New-Object byte[] 32; $rng.GetBytes($keyBytes)
+  $tokBytes = New-Object byte[] 24; $rng.GetBytes($tokBytes)
+  $key = [Convert]::ToBase64String($keyBytes)
+  $tok = [Convert]::ToBase64String($tokBytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
   (Get-Content .env) -replace '^CUSTODIAN_KEY=.*', "CUSTODIAN_KEY=$key" -replace '^CUSTODIAN_TOKEN=.*', "CUSTODIAN_TOKEN=$tok" | Set-Content .env
   Write-Host "Created .env with a fresh custodian key and token (dev only)."
 }

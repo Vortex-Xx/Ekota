@@ -24,6 +24,9 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
     public StubApplinkHandler Applink { get; } = new();
     public FakeCustodian Custodian { get; } = new(threshold: 5);
 
+    /// <summary>Extra settings, applied before the host starts (set them before the first CreateClient).</summary>
+    public Dictionary<string, string> Overrides { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -33,6 +36,7 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("APPLINK_PASSWORD", "test-password");
         builder.UseSetting("APPLINK_BASE_URL", "http://applink.test");
         builder.UseSetting("SEAL_THRESHOLD", "5");
+        foreach (var (key, value) in Overrides) builder.UseSetting(key, value);
         builder.ConfigureTestServices(services =>
         {
             services.AddHttpClient<ApplinkClient>().ConfigurePrimaryHttpMessageHandler(() => Applink);

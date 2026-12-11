@@ -14,12 +14,13 @@ DTO shapes are the frozen ones in `web/src/lib/contracts.ts`. JSON is camelCase;
 | `GET /api/factories` | `[{code, name, district}]` (synthetic demo factories 4821, 5307, 6150) |
 | `GET /api/db/sealed` | `[{id, tag, x, y, wrappedDk, nonce, ciphertext, createdDay, channel, opened}]`, byte fields as hex |
 | `GET /api/outbox` | `OutboundView[]`, newest first (last 100, in memory only) |
-| `POST /api/demo/reset` | 204. Development builds only (`scripts/dev.ps1` sets this) |
+| `POST /api/demo/reset` | 204. Development builds only (`scripts/dev.ps1` sets this), and only from the laptop itself |
 
 ## Phone simulator
 
 Simulator addresses must look like `sim-01` (or `tel:sim-01`); anything else is a 400, so the simulator can
-never make the API text a real phone. Both calls wait until the report is processed and return the messages
+never make the API text a real phone. The simulator answers only on the laptop (through Vite or localhost), not
+through the public URL, unless `EKOTA_PUBLIC_SIM=1`; otherwise it returns 403. Both calls wait until the report is processed and return the messages
 that phone received during the call. The same messages also arrive live as `outbound` events.
 
 ```
@@ -55,6 +56,8 @@ so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0
 `tests/Ekota.Api.Tests/TestHost.cs` (`FakeCustodian`) is a reference for the expected behaviour.
 
 ## Notes
+
+- Every response carries `Server-Timing: app;dur=<ms>`; `scripts/measure.ps1` uses it for the proposal's p95.
 
 - The plan's `Outbox` table is kept in memory instead: a stored (phone, "Ref 7Q2K") log would link phones to
   buckets before they open.
