@@ -26,6 +26,8 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   with tests in `tests/Ekota.Api.Tests/SealReviewTests.cs`.
 - 13 Dec (Mahir): Claude Code made acceptance step 3 independent of chance digit matches (review finding R6) in
   the test and the plan, and ran `scripts/measure.ps1` for the server-time numbers in the README.
+- 13 Dec (Mahir): with the team's agreement, Claude Code added `Messages.TryAgainLater` and the reply it sends
+  (SMS, or the final USSD screen) when a report cannot be sealed, with tests in `TryAgainLaterTests.cs`.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

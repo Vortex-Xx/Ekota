@@ -159,8 +159,12 @@ public sealed class FakeCustodian(int threshold) : ICustodianClient
     private static readonly BigInteger P = BigInteger.Pow(2, 521) - 1;
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
 
+    /// <summary>While true, every call fails the way an unreachable custodian does.</summary>
+    public bool Down { get; set; }
+
     public Task<SealIssueResult> IssueAsync(string bucketLabel, string reporterId, byte[] dataKey, CancellationToken ct = default)
     {
+        if (Down) throw new HttpRequestException("No connection could be made (fake custodian is down)");
         var tag = Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes("tag|" + bucketLabel))).ToLowerInvariant();
         var coefficients = Enumerable.Range(0, threshold).Select(i => Prf($"coef|{bucketLabel}|{i}")).ToArray();
         var x = Prf($"x|{bucketLabel}|{reporterId}");

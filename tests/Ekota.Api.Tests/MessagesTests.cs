@@ -10,6 +10,7 @@ public class MessagesTests
         Messages.SmsHelp, Messages.SmsSealed("7Q2K"), Messages.SmsStatusSealed("7Q2K"), Messages.SmsStatusOpen("7Q2K"),
         Messages.SmsCaseOpened("7Q2K"), Messages.UssdAskFactory, Messages.UssdScreen1("4821"), Messages.UssdScreen2,
         Messages.UssdThanks, Messages.UssdSealed("7Q2K"), Messages.InvalidPrefix + Messages.UssdScreen2,
+        Messages.TryAgainLater,
     }.Select(m => new object[] { m });
 
     [Theory]
