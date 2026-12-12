@@ -126,10 +126,12 @@ public class ShamirPropertyTests
         }
 
         var bytes = dump.ToArray();
-        foreach (var needle in new[] { marker, factory, "Pay/OT", "sim-01", "sim-04", label })
+        foreach (var needle in new[] { marker, $"\"factory\":\"{factory}\"", "Pay/OT", "sim-01", "sim-04", label })
         {
             Assert.False(Contains(bytes, Encoding.UTF8.GetBytes(needle)), $"Dump leaked \"{needle}\"");
         }
+        // The factory code is searched as a payload fragment, not bare: X and Y are ~157-digit random
+        // decimals (and the tag and ciphertext hex) that can contain "4821" by chance without leaking anything.
     }
 
     // Property 6: changing any single byte of a sealed payload makes decryption fail.

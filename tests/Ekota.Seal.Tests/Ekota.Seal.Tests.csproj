@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ekota.Seal\Ekota.Seal.csproj" />
     <ProjectReference Include="..\..\src\Ekota.Custodian\Ekota.Custodian.csproj" />
+    <ProjectReference Include="..\..\src\Ekota.Core\Ekota.Core.csproj" />
   </ItemGroup>
 </Project>
