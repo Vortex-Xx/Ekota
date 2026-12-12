@@ -100,6 +100,11 @@ public sealed class IntakeProcessor(
         {
             case SmsReport r:
                 var outcome = await SealAndPublishAsync(new ReportIntake(r.FactoryCode, r.Issue, r.Scope, work.From, Channel.Sms, Today), ct);
+                if (outcome is null)
+                {
+                    if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, Messages.TryAgainLater, ct));
+                    break;
+                }
                 if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, Messages.SmsSealed(outcome.RefCode), ct));
                 if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
                 break;
@@ -156,6 +161,12 @@ public sealed class IntakeProcessor(
             case UssdSubmit s:
                 sessions.Remove(key);
                 var outcome = await SealAndPublishAsync(new ReportIntake(s.FactoryCode, s.Issue, s.Scope, work.From, Channel.Ussd, Today), ct);
+                if (outcome is null)
+                {
+                    // Every USSD path must end in mt-fin, so the reporter still gets a final screen.
+                    await ReplyAsync(() => messenger.SendUssdAsync(work.From, work.SessionId, Messages.TryAgainLater, final: true, ct));
+                    break;
+                }
                 await ReplyAsync(() => messenger.SendUssdAsync(work.From, work.SessionId, Messages.UssdSealed(outcome.RefCode), final: true, ct));
                 if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
                 break;
@@ -178,9 +189,24 @@ public sealed class IntakeProcessor(
         }
     }
 
-    private async Task<SealOutcome> SealAndPublishAsync(ReportIntake report, CancellationToken ct)
+    /// <summary>
+    /// Seals the report and pushes the new count. Returns null when sealing failed (custodian down, refusing or
+    /// timing out; a database error): that is logged without the body or the sender, and the caller tells the
+    /// reporter to try again later. A failed seal stores nothing, so a retry counts normally.
+    /// </summary>
+    private async Task<SealOutcome?> SealAndPublishAsync(ReportIntake report, CancellationToken ct)
     {
-        var outcome = await seal.SealAsync(report, ct);
+        SealOutcome outcome;
+        try
+        {
+            outcome = await seal.SealAsync(report, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            log.LogError("Report could not be sealed; reporter asked to try again later: {Error}: {Message}",
+                ex.GetType().Name, ex.Message);
+            return null;
+        }
         // An opening bucket is pushed by TryOpenAsync, together with caseOpened.
         if (!outcome.WasDuplicate && !outcome.Opened)
         {

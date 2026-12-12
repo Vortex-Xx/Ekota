@@ -18,4 +18,7 @@ public static class Messages
     public const string UssdThanks = "Thank you. Ekota never shows who answered.";
     public static string UssdSealed(string refCode) => $"Sealed. Opens only if others report the same. Ref {refCode}";
     public const string InvalidPrefix = "Invalid option.\n";
+
+    /// <summary>SMS reply, or the final USSD screen, when a report could not be sealed (e.g. the custodian is down).</summary>
+    public const string TryAgainLater = "Ekota: Sorry, your report could not be saved. Please try again later.";
 }
