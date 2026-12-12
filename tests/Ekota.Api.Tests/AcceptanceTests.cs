@@ -41,10 +41,18 @@ public class AcceptanceTests : IDisposable
         var tag = bucket.GetProperty("tag").GetString()!;
 
         // 3. The DB view shows ciphertext only; no plaintext factory, payload or phone anywhere in the files.
+        // A bare "4821" turns up by chance in hex or decimal columns about once per 100 rows (review finding R6), so
+        // check what cannot match by chance: words with letters outside 0-9/a-f, the payload inside the decoded
+        // ciphertext, and the bucket's exact fields.
         var sealedRows = await _client.GetStringAsync("/api/db/sealed");
         Assert.Contains(tag, sealedRows);
-        Assert.DoesNotContain("4821", (await GetArrayAsync("/api/db/sealed")).Single().GetProperty("ciphertext").GetString());
-        Assert.DoesNotContain("4821", await _client.GetStringAsync("/api/buckets"));
+        foreach (var word in new[] { "Pay", "line", "sim-", "FactoryCode", "MaskedReplyTo" })
+        {
+            Assert.DoesNotContain(word, sealedRows, StringComparison.OrdinalIgnoreCase);
+        }
+        var ciphertext = Convert.FromHexString((await GetArrayAsync("/api/db/sealed")).Single().GetProperty("ciphertext").GetString()!);
+        Assert.True(ciphertext.AsSpan().IndexOf("\"FactoryCode\":\"4821\""u8) < 0);
+        Assert.Equal(new[] { "count", "state", "tag", "threshold" }, bucket.EnumerateObject().Select(p => p.Name).Order());
         AssertNotInDatabase("tel:sim-");
         AssertNotInDatabase("\"FactoryCode\":\"4821\""); // a payload fragment, never a column name
         AssertNotInDatabase("MaskedReplyTo");
