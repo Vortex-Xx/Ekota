@@ -28,6 +28,12 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   the test and the plan, and ran `scripts/measure.ps1` for the server-time numbers in the README.
 - 13 Dec (Mahir): with the team's agreement, Claude Code added `Messages.TryAgainLater` and the reply it sends
   (SMS, or the final USSD screen) when a report cannot be sealed, with tests in `TryAgainLaterTests.cs`.
+- 13 Dec (Teammate 2): Claude Code wrote the Web workstream on `feat/web`: the dashboard (live bucket grid,
+  unlock animation, opened cases, demo reset), the phone simulator (USSD dialer and screens, SMS thread, phones
+  `sim-01` to `sim-05` with unread badges, a quick report that presses the keys screen by screen), the DB view
+  (sealed rows as hex, with a search that shows the plaintext is absent), and the shared API client and SignalR
+  hooks. It ran the 7-step acceptance demo through the UI in headless Chrome, twice in a row, against both the
+  Vite dev server and the build served by the API.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

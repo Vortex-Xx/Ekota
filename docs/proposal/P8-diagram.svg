@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <title>Ekota: sealed until corroborated</title>
+  <desc>Five workers report the same problem. Each report becomes one piece of a key, stored sealed. Four pieces reveal nothing; the fifth opens a case and every reporter is told by SMS.</desc>
+  <defs>
+    <!-- Puzzle piece, 60 x 60 box, knobs on top and right -->
+    <path id="piece" d="M0,10 Q0,0 10,0 H22 A8,8 0 0 1 38,0 H50 Q60,0 60,10 V22 A8,8 0 0 1 60,38 V50 Q60,60 50,60 H10 Q0,60 0,50 Z" />
+    <!-- Small padlock (closed), 40 x 52 -->
+    <g id="lock">
+      <path d="M9,22 V14 a11,11 0 0 1 22,0 V22" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+      <rect x="2" y="22" width="36" height="28" rx="6" fill="currentColor" />
+      <circle cx="20" cy="34" r="3.5" fill="#ffffff" />
+      <rect x="18.5" y="34" width="3" height="8" rx="1.5" fill="#ffffff" />
+    </g>
+    <!-- Small padlock (open), 40 x 52 -->
+    <g id="lock-open">
+      <path d="M9,22 V10 a11,11 0 0 1 21.5,-3" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+      <rect x="2" y="22" width="36" height="28" rx="6" fill="currentColor" />
+      <circle cx="20" cy="34" r="3.5" fill="#ffffff" />
+    </g>
+    <!-- Feature phone, 44 x 76 -->
+    <g id="phone">
+      <rect x="0" y="0" width="44" height="76" rx="9" fill="#374151" />
+      <rect x="5" y="9" width="34" height="40" rx="3" fill="#e5e7eb" />
+      <circle cx="12" cy="59" r="3" fill="#9ca3af" /><circle cx="22" cy="59" r="3" fill="#9ca3af" /><circle cx="32" cy="59" r="3" fill="#9ca3af" />
+      <circle cx="12" cy="68" r="3" fill="#9ca3af" /><circle cx="22" cy="68" r="3" fill="#9ca3af" /><circle cx="32" cy="68" r="3" fill="#9ca3af" />
+    </g>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9ca3af" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1000" fill="#ffffff" />
+
+  <!-- Zone dividers -->
+  <line x1="520" y1="20" x2="520" y2="770" stroke="#d1d5db" stroke-width="2" stroke-dasharray="8 8" />
+  <line x1="1090" y1="20" x2="1090" y2="770" stroke="#d1d5db" stroke-width="2" stroke-dasharray="8 8" />
+
+  <!-- ===================== Zone 1: five workers, five phones ===================== -->
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#111827">Five workers, five phones.</text>
+  <g font-size="15" fill="#4b5563">
+    <!-- worker rows: phone at y, label under the phone, SMS bubble to the right -->
+    <use href="#phone" x="40" y="88" /><text x="62" y="182" text-anchor="middle">Worker 1</text>
+    <use href="#phone" x="40" y="206" /><text x="62" y="300" text-anchor="middle">Worker 2</text>
+    <use href="#phone" x="40" y="324" /><text x="62" y="418" text-anchor="middle">Worker 3</text>
+    <use href="#phone" x="40" y="442" /><text x="62" y="536" text-anchor="middle">Worker 4</text>
+    <use href="#phone" x="40" y="560" /><text x="62" y="654" text-anchor="middle">Worker 5</text>
+  </g>
+  <g font-family="Cascadia Mono, Consolas, ui-monospace, monospace" font-size="18" fill="#111827">
+    <path d="M108,108 h176 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-176 a8,8 0 0 1 -8,-8 v-8 l-10,-6 l10,-6 v-8 a8,8 0 0 1 8,-8 z" fill="#f3f4f6" stroke="#d1d5db" /><text x="120" y="136">ekota 4821 1 1</text>
+    <path d="M108,226 h176 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-176 a8,8 0 0 1 -8,-8 v-8 l-10,-6 l10,-6 v-8 a8,8 0 0 1 8,-8 z" fill="#f3f4f6" stroke="#d1d5db" /><text x="120" y="254">ekota 4821 1 1</text>
+    <path d="M108,344 h176 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-176 a8,8 0 0 1 -8,-8 v-8 l-10,-6 l10,-6 v-8 a8,8 0 0 1 8,-8 z" fill="#f3f4f6" stroke="#d1d5db" /><text x="120" y="372">ekota 4821 1 1</text>
+    <path d="M108,462 h176 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-176 a8,8 0 0 1 -8,-8 v-8 l-10,-6 l10,-6 v-8 a8,8 0 0 1 8,-8 z" fill="#f3f4f6" stroke="#d1d5db" /><text x="120" y="490">ekota 4821 1 1</text>
+    <path d="M108,580 h176 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-176 a8,8 0 0 1 -8,-8 v-8 l-10,-6 l10,-6 v-8 a8,8 0 0 1 8,-8 z" fill="#f3f4f6" stroke="#d1d5db" /><text x="120" y="608">ekota 4821 1 1</text>
+  </g>
+  <text x="40" y="700" font-size="18" font-style="italic" fill="#6b7280">Same factory, same problem, same month.</text>
+
+  <!-- Worker 5 goes round the bottom into zone 3 (workers 1-4 are drawn after the database box) -->
+  <g fill="none" stroke="#9ca3af" stroke-width="2.5" marker-end="url(#arrow-grey)">
+    <path d="M300,602 C 420,602 440,620 440,660 V712 Q440,742 470,742 H1080 Q1110,742 1110,712 V432 Q1110,402 1140,402 H1236" stroke-dasharray="10 7" />
+  </g>
+  <text x="640" y="732" font-size="15" fill="#6b7280">report 5 arrives</text>
+
+  <!-- ===================== Zone 2: each report becomes one piece ===================== -->
+  <text x="555" y="52" font-size="24" font-weight="700" fill="#111827">Each report becomes one piece of a key.</text>
+
+  <!-- Key custodian, a separate building -->
+  <g transform="translate(600,76)">
+    <path d="M0,26 L32,4 L64,26 Z" fill="#9ca3af" />
+    <rect x="6" y="26" width="52" height="40" fill="#e5e7eb" stroke="#9ca3af" stroke-width="2" />
+    <circle cx="25" cy="44" r="7" fill="none" stroke="#4b5563" stroke-width="3" />
+    <path d="M31,44 H46 M41,44 V51 M46,44 V49" stroke="#4b5563" stroke-width="3" stroke-linecap="round" />
+  </g>
+  <text x="680" y="100" font-size="18" font-weight="700" fill="#111827">Key custodian (independent)</text>
+  <text x="680" y="124" font-size="15" font-style="italic" fill="#6b7280">makes each piece, keeps nothing</text>
+  <path d="M632,144 V226 H454" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 4" />
+  <circle cx="452" cy="226" r="4" fill="#9ca3af" />
+
+  <!-- Counter -->
+  <text x="805" y="216" font-size="34" font-weight="800" fill="#6b7280" text-anchor="middle">4 of 5 · SEALED</text>
+
+  <!-- Ekota database box -->
+  <rect x="575" y="240" width="470" height="360" rx="14" fill="#f9fafb" stroke="#9ca3af" stroke-width="2" />
+  <text x="595" y="272" font-size="18" font-weight="700" fill="#374151">Ekota database</text>
+  <g opacity="0.6">
+    <use href="#piece" x="600" y="288" fill="#f59e0b" />
+    <use href="#piece" x="600" y="363" fill="#3b82f6" />
+    <use href="#piece" x="600" y="438" fill="#ec4899" />
+    <use href="#piece" x="600" y="513" fill="#8b5cf6" />
+  </g>
+  <g color="#4b5563">
+    <use href="#lock" transform="translate(620,306) scale(0.5)" />
+    <use href="#lock" transform="translate(620,381) scale(0.5)" />
+    <use href="#lock" transform="translate(620,456) scale(0.5)" />
+    <use href="#lock" transform="translate(620,531) scale(0.5)" />
+  </g>
+  <g font-size="15" fill="#4b5563">
+    <text x="676" y="324">share 1</text>
+    <text x="676" y="399">share 2</text>
+    <text x="676" y="474">share 3</text>
+    <text x="676" y="549">share 4</text>
+  </g>
+  <use href="#lock" transform="translate(880,286) scale(1.7)" color="#9ca3af" />
+  <g font-family="Cascadia Mono, Consolas, ui-monospace, monospace" font-size="16" fill="#9ca3af">
+    <text x="780" y="420">9f3a c1e7 04b2 7d10</text>
+    <text x="780" y="444">e8c5 3b9a 51f0 aa27</text>
+    <text x="780" y="468">0c64 d93e 7b18 ...</text>
+  </g>
+  <!-- Workers 1-4: arrows drawn over the box so their heads land on the pieces -->
+  <g fill="none" stroke="#9ca3af" stroke-width="2.5" marker-end="url(#arrow-grey)">
+    <path d="M300,130 C 440,130 460,318 594,318" />
+    <path d="M300,248 C 440,248 460,393 594,393" />
+    <path d="M300,366 C 440,366 460,468 594,468" />
+    <path d="M300,484 C 440,484 460,543 594,543" />
+  </g>
+  <g transform="rotate(-7 900 540)">
+    <rect x="790" y="514" width="220" height="48" rx="6" fill="none" stroke="#6b7280" stroke-width="3" />
+    <text x="900" y="546" font-size="20" font-weight="800" letter-spacing="2" fill="#6b7280" text-anchor="middle">CIPHERTEXT ONLY</text>
+  </g>
+
+  <!-- ===================== Zone 3: the fifth piece opens it ===================== -->
+  <text x="1125" y="52" font-size="26" font-weight="700" fill="#111827">The fifth piece opens it.</text>
+  <text x="1345" y="108" font-size="34" font-weight="800" fill="#047857" text-anchor="middle">5 of 5 · OPEN</text>
+
+  <circle cx="1345" cy="290" r="120" fill="#ecfdf5" stroke="#047857" stroke-width="3" />
+  <use href="#piece" x="1315" y="140" fill="#f59e0b" />
+  <use href="#piece" x="1429" y="223" fill="#3b82f6" />
+  <use href="#piece" x="1386" y="357" fill="#ec4899" />
+  <use href="#piece" x="1201" y="223" fill="#8b5cf6" />
+  <use href="#piece" x="1244" y="372" fill="#10b981" stroke="#047857" stroke-width="3" />
+  <text x="1236" y="456" font-size="15" font-weight="700" fill="#047857" text-anchor="end">share 5</text>
+  <use href="#lock-open" transform="translate(1311,240) scale(1.7)" color="#047857" />
+
+  <!-- Case card -->
+  <rect x="1125" y="476" width="440" height="56" rx="10" fill="#ecfdf5" stroke="#047857" stroke-width="2" />
+  <text x="1345" y="511" font-size="17" font-weight="700" fill="#065f46" text-anchor="middle">Factory 4821 · Pay/Overtime · My line · 5 reports</text>
+
+  <!-- SMS back to every reporter -->
+  <g fill="none" stroke="#047857" stroke-width="2" marker-end="url(#arrow-green)">
+    <path d="M1345,532 L1175,566" /><path d="M1345,532 L1260,566" /><path d="M1345,532 L1345,566" />
+    <path d="M1345,532 L1430,566" /><path d="M1345,532 L1515,566" />
+  </g>
+  <g>
+    <use href="#phone" transform="translate(1164,572) scale(0.5)" />
+    <use href="#phone" transform="translate(1249,572) scale(0.5)" />
+    <use href="#phone" transform="translate(1334,572) scale(0.5)" />
+    <use href="#phone" transform="translate(1419,572) scale(0.5)" />
+    <use href="#phone" transform="translate(1504,572) scale(0.5)" />
+  </g>
+  <path d="M1135,624 h420 a8,8 0 0 1 8,8 v44 a8,8 0 0 1 -8,8 h-420 a8,8 0 0 1 -8,-8 v-44 a8,8 0 0 1 8,-8 z" fill="#ecfdf5" stroke="#6ee7b7" />
+  <text x="1345" y="660" font-size="16" fill="#065f46" text-anchor="middle">Ref 7Q2K was grouped with others. A case is open.</text>
+  <text x="1345" y="712" font-size="16" font-style="italic" fill="#6b7280" text-anchor="middle">Every reporter is told, through a masked number.</text>
+
+  <!-- ===================== Bottom strip: what if ===================== -->
+  <rect x="30" y="790" width="1540" height="190" rx="14" fill="#f3f4f6" />
+  <text x="56" y="826" font-size="15" font-weight="700" letter-spacing="2" fill="#9ca3af">WHAT IF…</text>
+
+  <g opacity="0.55">
+    <use href="#piece" transform="translate(60,850) scale(0.8)" fill="#f59e0b" />
+    <use href="#piece" transform="translate(116,850) scale(0.8)" fill="#3b82f6" />
+    <use href="#piece" transform="translate(172,850) scale(0.8)" fill="#ec4899" />
+    <use href="#piece" transform="translate(228,850) scale(0.8)" fill="#8b5cf6" />
+  </g>
+  <use href="#lock" transform="translate(300,842) scale(1.15)" color="#6b7280" />
+  <text x="370" y="874" font-size="20" font-weight="700" fill="#374151">Four pieces reveal nothing.</text>
+  <text x="370" y="902" font-size="16" fill="#6b7280">Not to Ekota, not to the factory,</text>
+  <text x="370" y="924" font-size="16" fill="#6b7280">not to someone who steals the database.</text>
+
+  <line x1="800" y1="836" x2="800" y2="956" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 6" />
+
+  <use href="#phone" transform="translate(850,846) scale(0.9)" />
+  <g fill="none" stroke="#9ca3af" stroke-width="2.5" marker-end="url(#arrow-grey)">
+    <path d="M900,866 C 950,856 980,856 1022,866" />
+    <path d="M900,904 C 950,914 980,914 1022,900" />
+  </g>
+  <path d="M948,896 l22,22 M970,896 l-22,22" stroke="#b91c1c" stroke-width="4" stroke-linecap="round" />
+  <use href="#piece" transform="translate(1030,856) scale(0.8)" fill="#f59e0b" opacity="0.55" />
+  <text x="1110" y="874" font-size="20" font-weight="700" fill="#374151">The same phone counts once.</text>
+  <text x="1110" y="902" font-size="16" fill="#6b7280">A second report gives the same piece,</text>
+  <text x="1110" y="924" font-size="16" fill="#6b7280">so the count does not move.</text>
+</svg>
