@@ -25,7 +25,12 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
 
     public string DbPath { get; } = Path.Combine(Path.GetTempPath(), $"ekota-test-{Guid.NewGuid():N}.db");
     public StubApplinkHandler Applink { get; } = new();
-    public FakeCustodian Custodian { get; } = new(threshold: 5);
+
+    /// <summary>The custodian behind ICustodianClient (set before the first CreateClient to change its k).</summary>
+    public FakeCustodian Custodian { get; set; } = new(threshold: 5);
+
+    /// <summary>Answers the custodian's <c>GET /health</c> for <see cref="CustodianThresholdCheck"/>; reports k = 5.</summary>
+    public StubCustodianHealth CustodianHealth { get; } = new();
 
     /// <summary>Extra settings, applied before the host starts (set them before the first CreateClient).</summary>
     public Dictionary<string, string> Overrides { get; } = new();
@@ -53,6 +58,8 @@ public sealed class EkotaApiFactory : WebApplicationFactory<Program>
             services.AddHttpClient<ApplinkClient>().ConfigurePrimaryHttpMessageHandler(() => Applink);
             services.RemoveAll<ICustodianClient>();
             services.AddSingleton<ICustodianClient>(Custodian);
+            services.AddHttpClient(CustodianThresholdCheck.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => CustodianHealth);
+            services.AddSingleton(new CustodianCheckOptions(RetryInterval: TimeSpan.FromMilliseconds(20)));
         });
     }
 
@@ -111,6 +118,35 @@ public sealed class StubApplinkHandler : HttpMessageHandler
         while (Requests.Count < count && DateTime.UtcNow < until) await Task.Delay(20);
         return Requests.ToArray();
     }
+}
+
+/// <summary>Stands in for the custodian's <c>GET /health</c>: <c>{status, service, threshold}</c>.</summary>
+public sealed class StubCustodianHealth : HttpMessageHandler
+{
+    private int _calls;
+
+    /// <summary>The k to report; null leaves <c>threshold</c> out of the answer.</summary>
+    public int? Threshold { get; set; } = 5;
+
+    /// <summary>How many calls to answer with HTTP 503 first, as a custodian that is still starting.</summary>
+    public int FailuresBeforeAnswer { get; set; }
+
+    public int Calls => Volatile.Read(ref _calls);
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var call = Interlocked.Increment(ref _calls);
+        if (call <= FailuresBeforeAnswer) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var body = Threshold is { } k
+            ? $$"""{"status":"ok","service":"ekota-custodian","threshold":{{k}}}"""
+            : """{"status":"ok","service":"ekota-api"}""";
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        });
+    }
+
+    protected override void Dispose(bool disposing) { } // shared across handler rotations
 }
 
 /// <summary>
