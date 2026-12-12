@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ekota.Core;
@@ -98,7 +96,8 @@ public sealed class SealService(
     /// Opens every not-yet-opened report in the bucket once it holds k distinct shares, writes or updates
     /// the case, texts each newly opened reporter, and pushes <c>caseOpened</c>. Reports arriving after the
     /// unlock are opened by calling this again: they get their case-open SMS and a <c>bucketUpdated</c> with the new
-    /// count, while <c>caseOpened</c> fires once per case.
+    /// count, while <c>caseOpened</c> fires once per case. Returns null, and leaves the bucket sealed, when the
+    /// bucket cannot be opened (fewer than k distinct shares, or a share or payload that fails authentication).
     /// </summary>
     public async Task<CaseView?> TryOpenAsync(string tag, CancellationToken ct = default)
     {
@@ -106,33 +105,37 @@ public sealed class SealService(
         if (bucket is null || bucket.Count < bucket.Threshold) return null;
 
         var rows = await db.SealedReports.Where(r => r.Tag == tag).OrderBy(r => r.Id).ToListAsync(ct);
-        var points = rows.Take(bucket.Threshold).Select(r => (BigInteger.Parse(r.X, CultureInfo.InvariantCulture), BigInteger.Parse(r.Y, CultureInfo.InvariantCulture))).ToList();
         var now = clock.GetUtcNow();
 
-        var opened = new List<SealedPayload>();
-        var wrapKey = SealCrypto.DeriveWrapKey(Shamir.ReconstructAtZero(points));
+        // SealOpener (Ekota.Seal, review finding R4) rebuilds the secret from the first k distinct shares, refuses
+        // fewer, zeroes every key, and opens every row. Rows opened by an earlier unlock come back too; their
+        // plaintext is dropped unread, and only the new rows are used.
+        IReadOnlyList<byte[]> plaintexts;
         try
         {
-            foreach (var row in rows.Where(r => r.OpenedAt is null))
+            plaintexts = SealOpener.Open(
+                rows.Select(r => new SealedRow(r.X, r.Y, r.WrappedDk, r.Nonce, r.Ciphertext)).ToList(), bucket.Threshold);
+        }
+        catch (SealOpenException ex)
+        {
+            log.LogError("Bucket {Tag} holds {Count} reports (k={K}) but did not open: {Reason}",
+                tag[..Math.Min(8, tag.Length)], rows.Count, bucket.Threshold, ex.Message);
+            return null;
+        }
+
+        var opened = new List<SealedPayload>();
+        try
+        {
+            for (var i = 0; i < rows.Count; i++)
             {
-                var dataKey = SealCrypto.Decrypt(wrapKey, row.WrappedDk);
-                byte[] plaintext;
-                try
-                {
-                    plaintext = SealCrypto.Decrypt(dataKey, [.. row.Nonce, .. row.Ciphertext]);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(dataKey);
-                }
-                opened.Add(JsonSerializer.Deserialize<SealedPayload>(plaintext)!);
-                CryptographicOperations.ZeroMemory(plaintext);
-                row.OpenedAt = now;
+                if (rows[i].OpenedAt is not null) continue;
+                opened.Add(JsonSerializer.Deserialize<SealedPayload>(plaintexts[i])!);
+                rows[i].OpenedAt = now;
             }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(wrapKey);
+            foreach (var plaintext in plaintexts) CryptographicOperations.ZeroMemory(plaintext);
         }
 
         var record = await db.Cases.FirstOrDefaultAsync(c => c.Tag == tag, ct);

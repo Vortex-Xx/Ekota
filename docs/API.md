@@ -55,10 +55,14 @@ X-Custodian-Token: <CUSTODIAN_TOKEN>
 ```
 
 The API reads `SEAL_THRESHOLD` (default 5, allowed 2 to 50; anything else stops startup) for k; the custodian
-must build its polynomial with the same k. A non-2xx answer, or a 200 missing any of the four fields, fails the
-report.
-The API decrypts with `SealCrypto.Decrypt(wrapKey, wrappedDk)` where `wrapKey = SealCrypto.DeriveWrapKey(s)`,
-so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0), dataKey)`.
+must build its polynomial with the same k. Once started, the API calls `GET {CUSTODIAN_URL}/health` (retrying
+every 2 s until the custodian answers) and stops itself with a critical log line if the custodian's `threshold`
+differs; an answer without `threshold` only logs a warning. A non-2xx answer to `/seal/issue`, or a 200 missing
+any of the four fields, fails the report.
+The API opens a bucket with `SealOpener.Open` (Ekota.Seal), which unwraps each data key with
+`SealCrypto.DeriveWrapKey(s)`, so the custodian must wrap with `SealCrypto.Encrypt(SealCrypto.DeriveWrapKey(a_0), dataKey)`.
+A bucket that reaches k but does not open (a share or payload fails authentication) stays sealed and is logged
+as an error naming the bucket and the failing row.
 `tests/Ekota.Api.Tests/TestHost.cs` (`FakeCustodian`) is a reference for the expected behaviour.
 
 ## Notes

@@ -21,6 +21,9 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   custodian, opener and SQLite leakage tests and benchmarks, `docs/THREAT_MODEL.md` (including a review of the
   API's seal usage) and the page 8 draft `docs/proposal/P8.md`. It also ran an end-to-end check of the real
   custodian with the API. Only .NET built-in cryptography is used; no crypto packages were added.
+- 12 Dec (Mahir): Claude Code applied two findings from Teammate 1's review of the API's seal usage: a startup
+  check that the custodian's k equals `SEAL_THRESHOLD` (R5), and unlocking buckets through `SealOpener` (R4),
+  with tests in `tests/Ekota.Api.Tests/SealReviewTests.cs`.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

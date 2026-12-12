@@ -49,12 +49,17 @@ if (threshold is < SealSettings.MinThreshold or > SealSettings.MaxThreshold)
     throw new InvalidOperationException($"SEAL_THRESHOLD must be {SealSettings.MinThreshold} to {SealSettings.MaxThreshold}, got {threshold}");
 }
 builder.Services.AddSingleton(new SealSettings { Threshold = threshold });
-builder.Services.AddHttpClient<ICustodianClient, HttpCustodianClient>(c =>
+Action<HttpClient> custodianHttp = c =>
 {
     c.BaseAddress = new Uri(config["CUSTODIAN_URL"] ?? "http://localhost:5090");
     c.Timeout = TimeSpan.FromSeconds(10);
-});
+};
+builder.Services.AddHttpClient<ICustodianClient, HttpCustodianClient>(custodianHttp);
 builder.Services.AddScoped<ISealService, SealService>();
+// Once started, compare the custodian's k (its /health) with SEAL_THRESHOLD; stop the API if they differ.
+builder.Services.AddHttpClient(CustodianThresholdCheck.HttpClientName, custodianHttp);
+builder.Services.AddSingleton(new CustodianCheckOptions(RetryInterval: TimeSpan.FromSeconds(2)));
+builder.Services.AddHostedService<CustodianThresholdCheck>();
 
 // Intake and outbound
 builder.Services.AddSingleton<LiveFeed>();
