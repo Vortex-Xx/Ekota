@@ -16,6 +16,11 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
 - 12 Dec (Mahir): Claude Code reviewed the API workstream code and fixed what it found (log redaction, settings
   parsing, public outbox and DB view, reply limiting, unlock robustness, Applink per-recipient checks), with
   regression tests in `tests/Ekota.Api.Tests/ReviewFixTests.cs`.
+- 12 Dec (Teammate 1): Claude Code wrote the Seal workstream on `feat/seal`: the seal primitives (GF(2^521-1),
+  Shamir, HKDF, AES-GCM), `CustodianCore` and the custodian service `/seal/issue`, `SealOpener`, the property,
+  custodian, opener and SQLite leakage tests and benchmarks, `docs/THREAT_MODEL.md` (including a review of the
+  API's seal usage) and the page 8 draft `docs/proposal/P8.md`. It also ran an end-to-end check of the real
+  custodian with the API. Only .NET built-in cryptography is used; no crypto packages were added.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)
