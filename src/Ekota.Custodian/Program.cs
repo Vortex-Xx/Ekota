@@ -19,7 +19,8 @@ builder.Services.AddSingleton(sp =>
 var app = builder.Build();
 app.Services.GetRequiredService<CustodianCore>(); // fail fast at startup on a missing or malformed key/token
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ekota-custodian" }));
+// k is public configuration; the API can compare it with its own SEAL_THRESHOLD at startup.
+app.MapGet("/health", (CustodianSettings cfg) => Results.Ok(new { status = "ok", service = "ekota-custodian", threshold = cfg.Threshold }));
 
 // POST /seal/issue  {bucketLabel, reporterId, dataKey(base64)} -> {tag, x, y, wrappedDk(base64)}
 // Header: X-Custodian-Token must equal CUSTODIAN_TOKEN. Key K = base64 CUSTODIAN_KEY (32 bytes).

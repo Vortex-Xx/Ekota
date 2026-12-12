@@ -33,6 +33,9 @@ public class CustodianServiceTests(CustodianFactory factory) : IClassFixture<Cus
     {
         var response = await factory.CreateClient().GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal(CustodianFactory.Threshold, body.GetProperty("threshold").GetInt32());
+        Assert.DoesNotContain(CustodianFactory.Key, body.ToString());
     }
 
     [Theory]
