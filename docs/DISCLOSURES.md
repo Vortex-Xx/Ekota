@@ -24,6 +24,8 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
 - 12 Dec (Mahir): Claude Code applied two findings from Teammate 1's review of the API's seal usage: a startup
   check that the custodian's k equals `SEAL_THRESHOLD` (R5), and unlocking buckets through `SealOpener` (R4),
   with tests in `tests/Ekota.Api.Tests/SealReviewTests.cs`.
+- 13 Dec (Mahir): Claude Code made acceptance step 3 independent of chance digit matches (review finding R6) in
+  the test and the plan, and ran `scripts/measure.ps1` for the server-time numbers in the README.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

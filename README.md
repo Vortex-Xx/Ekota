@@ -44,6 +44,19 @@ cd web; npm run build            # type-checks and builds the web app into the A
 .\scripts\measure.ps1 -Reset     # p50/p95 server time over 100 simulated reports (full stack running)
 ```
 
+### Measured (13 Dec 2026)
+`dotnet test`: 143 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
+`scripts/measure.ps1` (the API's `Server-Timing` header), two runs of 100 each on the full local stack as the
+demo runs it (Debug build through `dotnet run`, k = 5, SQLite, Intel Core i5-12400, Windows 11):
+
+| Measure | p50 ms | p95 ms | max ms |
+| --- | --- | --- | --- |
+| Report sealed end to end (custodian call, AES-GCM, SQLite write; every 5th report also opens its bucket) | 2.7 – 3.6 | 10.7 – 19.2 | 23.8 |
+| Applink callback acknowledged (`S1000` before any work) | 0.1 | 0.1 | 4.9 |
+
+The p95 lands on the bucket openings (20 of the 100 reports rebuild the secret and open 5 reports). Seal-only
+timings are in `docs/THREAT_MODEL.md`, section 6.
+
 ## Going live
 `deploy/render-forwarder/README.md` covers the public front door (Render + Caddy → tunnel → laptop) and the
 callback key. Run `.\scripts\golive-check.ps1` before every live session. The API's endpoints and payloads are

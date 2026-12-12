@@ -322,7 +322,7 @@ The build is done when the 7-step demo below runs twice in a row without a manua
 
 1. `POST /api/demo/reset`; the dashboard shows no buckets.
 2. From the simulator, phone `sim-01` reports factory 4821, Pay/OT, My line through USSD. The dashboard shows one bucket "1 of 5, SEALED" and the phone shows a Ref code.
-3. The DB view shows that bucket's row with ciphertext only. A search for "4821" in the database finds nothing.
+3. The DB view shows that bucket's row with ciphertext only. A search on the DB view for "Pay", "line" or "sim-01" finds nothing. Search for words, not the bare code: the hex and decimal columns hold only 0–9 and A–F, so a word with other letters can never match by chance, while "4821" turns up in about 1 row in 100 at random. The `Factories` table lists factory codes in plain text by design, so search the sealed rows, not the whole database file.
 4. `sim-01` reports again in the same bucket, and the count stays at 1.
 5. Phones `sim-02` to `sim-04` report the same, giving "4 of 5". One of them uses SMS text instead of USSD.
 6. `sim-05`, or the real whitelisted phone when live, sends the fifth report. The bucket opens, the case shows "Factory 4821, Pay/OT, My line, 5 reports", and all five phones get the case-open SMS.
