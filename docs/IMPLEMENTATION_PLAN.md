@@ -10,13 +10,13 @@ The build targets one thing the jury must see: a report that stays sealed, even 
 
 ### Must ship by 14 Dec (MVP)
 
-- [ ] **Seal engine:** Shamir threshold escrow with a separate key custodian, plus property tests showing k shares open and k − 1 do not
-- [ ] **SMS reporting, live on Applink:** a worker texts `ekota 4821 2 1` to 21213 (factory, issue, scope) and gets a sealed reference number by SMS
-- [ ] **USSD flow on a web phone simulator:** the same three-screen flow as the real USSD will use, through the same `/ussd/receive` handler
-- [ ] **Dashboard:** buckets showing "3 of 5, SEALED", a live unlock, a case view, and a database view that shows ciphertext only
-- [ ] **Unlock notifications:** each reporter gets an SMS through their masked ID when their bucket opens
-- [ ] **Deployment:** public HTTPS callbacks on `https://ekota-api.onrender.com`, with outbound Applink calls from the allow-listed IP
-- [ ] **Docs:** README with run steps, threat model, and disclosures (AI tools and open-source use)
+- [x] **Seal engine:** Shamir threshold escrow with a separate key custodian, plus property tests showing k shares open and k − 1 do not (done 12 Dec: `Ekota.Seal` + `Ekota.Custodian`, 37 seal tests)
+- [ ] **SMS reporting, live on Applink:** a worker texts `ekota 4821 2 1` to 21213 (factory, issue, scope) and gets a sealed reference number by SMS (built and tested on the official mock; live test waits for the allow-listed IP and Live mode)
+- [x] **USSD flow on a web phone simulator:** the same three-screen flow as the real USSD will use, through the same `/ussd/receive` handler (done 13 Dec, `#/phone`)
+- [x] **Dashboard:** buckets showing "3 of 5, SEALED", a live unlock, a case view, and a database view that shows ciphertext only (done 13 Dec: `#/dashboard`, `#/db`)
+- [x] **Unlock notifications:** each reporter gets an SMS through their masked ID when their bucket opens (done; `AcceptanceTests` checks all five reporters are texted)
+- [ ] **Deployment:** public HTTPS callbacks on `https://ekota-api.onrender.com`, with outbound Applink calls from the allow-listed IP (13 Dec: the Render service still runs a placeholder echo app; switch it to the Caddy command in `deploy/render-forwarder/README.md`)
+- [x] **Docs:** README with run steps, threat model, and disclosures (AI tools and open-source use) (done 13 Dec)
 
 ### Later (finalist enhancement sprint)
 
