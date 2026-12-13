@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1020" width="1600" height="1020" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <title>Ekota: one report through Applink, and the fifth report that opens a case</title>
+  <desc>Sequence diagram. A worker texts Applink; Applink calls the Ekota API, which acknowledges at once, asks the key custodian for a share, stores the sealed report, updates the dashboard and replies by SMS. At the fifth different worker the API rebuilds the bucket secret, opens the case and texts all five workers.</desc>
+  <defs>
+    <marker id="a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151" />
+    </marker>
+    <marker id="a-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9ca3af" />
+    </marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+    </marker>
+    <style>
+      .lbl { font-size: 17px; fill: #111827; paint-order: stroke; stroke: #ffffff; stroke-width: 6px; stroke-linejoin: round; }
+      .code { font-family: Cascadia Mono, Consolas, ui-monospace, monospace; font-size: 16px; }
+      .sub { font-size: 14px; fill: #6b7280; paint-order: stroke; stroke: #ffffff; stroke-width: 6px; stroke-linejoin: round; }
+      .green { fill: #047857; }
+      .band { font-size: 18px; font-weight: 600; fill: #6b7280; paint-order: stroke; stroke: #f9fafb; stroke-width: 8px; stroke-linejoin: round; }
+      .head { font-size: 20px; font-weight: 600; fill: #111827; }
+      .headsub { font-size: 14px; fill: #6b7280; }
+      .call { stroke: #374151; stroke-width: 2.5; marker-end: url(#a-dark); }
+      .ret { stroke: #6b7280; stroke-width: 2; stroke-dasharray: 7 6; marker-end: url(#a-grey); }
+      .open { stroke: #047857; stroke-width: 3; marker-end: url(#a-green); }
+      .life { stroke: #d1d5db; stroke-width: 2; stroke-dasharray: 6 7; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1020" fill="#ffffff" />
+
+  <!-- Phase bands -->
+  <rect x="20" y="116" width="1560" height="502" rx="14" fill="#f9fafb" />
+  <rect x="20" y="632" width="1560" height="326" rx="14" fill="#ecfdf5" />
+
+  <!-- Lifelines -->
+  <line x1="150" y1="96" x2="150" y2="958" class="life" />
+  <line x1="470" y1="96" x2="470" y2="958" class="life" />
+  <line x1="820" y1="96" x2="820" y2="958" class="life" />
+  <line x1="1170" y1="96" x2="1170" y2="958" class="life" />
+  <line x1="1450" y1="96" x2="1450" y2="958" class="life" />
+
+  <!-- Band headings, drawn over the lifelines -->
+  <text x="44" y="148" class="band">Reports 1 to 4 in a bucket: each one is sealed and counted, never read</text>
+  <text x="44" y="664" class="band" style="fill:#047857; stroke:#ecfdf5">Report 5 from a different worker: the bucket opens</text>
+
+  <!-- Participants -->
+  <g text-anchor="middle">
+    <rect x="40" y="24" width="220" height="72" rx="12" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5" />
+    <text x="150" y="56" class="head">Worker's phone</text>
+    <text x="150" y="80" class="headsub">any Banglalink SIM, no data</text>
+
+    <rect x="360" y="24" width="220" height="72" rx="12" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5" />
+    <text x="470" y="56" class="head">Applink</text>
+    <text x="470" y="80" class="headsub">SMS 21213 · USSD · masking</text>
+
+    <rect x="690" y="24" width="260" height="72" rx="12" fill="#111827" />
+    <text x="820" y="56" class="head" style="fill:#ffffff">Ekota API</text>
+    <text x="820" y="80" class="headsub" style="fill:#d1d5db">via Render front door + tunnel</text>
+
+    <rect x="1060" y="24" width="220" height="72" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="2" />
+    <text x="1170" y="56" class="head">Key custodian</text>
+    <text x="1170" y="80" class="headsub">holds key K, stores nothing</text>
+
+    <rect x="1340" y="24" width="220" height="72" rx="12" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5" />
+    <text x="1450" y="56" class="head">Dashboard</text>
+    <text x="1450" y="80" class="headsub">live over SignalR</text>
+  </g>
+
+  <!-- Phase 1 -->
+  <g text-anchor="middle">
+    <line x1="150" y1="190" x2="470" y2="190" class="call" />
+    <text x="310" y="181" class="lbl code">ekota 4821 1 1</text>
+    <text x="310" y="210" class="sub">1. SMS to short code 21213</text>
+
+    <line x1="470" y1="240" x2="820" y2="240" class="call" />
+    <text x="645" y="231" class="lbl code">POST /sms/receive</text>
+    <text x="645" y="260" class="sub">2. masked sender · requestId · text</text>
+
+    <line x1="820" y1="290" x2="470" y2="290" class="ret" />
+    <text x="645" y="281" class="lbl code">S1000</text>
+    <text x="645" y="310" class="sub">3. acknowledged before any work</text>
+
+    <line x1="820" y1="340" x2="1170" y2="340" class="call" />
+    <text x="995" y="331" class="lbl code">POST /seal/issue</text>
+    <text x="995" y="360" class="sub">4. bucket label · masked sender · new data key</text>
+
+    <line x1="1170" y1="390" x2="820" y2="390" class="ret" />
+    <text x="995" y="381" class="lbl">tag · share point · wrapped key</text>
+    <text x="995" y="410" class="sub">5. the custodian forgets the request</text>
+
+    <rect x="600" y="424" width="440" height="40" rx="8" fill="#ffffff" stroke="#374151" stroke-width="1.5" />
+    <text x="820" y="450" style="font-size:16px; fill:#111827">6. encrypt (AES-GCM) · store sealed row · wipe plaintext</text>
+
+    <line x1="820" y1="500" x2="1450" y2="500" class="call" />
+    <text x="1000" y="491" class="lbl code">bucketUpdated</text>
+    <text x="1000" y="520" class="sub">7. tag and count only: 4 of 5</text>
+
+    <line x1="820" y1="550" x2="470" y2="550" class="call" />
+    <text x="645" y="541" class="lbl code">POST /sms/send</text>
+    <text x="645" y="570" class="sub">8. to the masked number</text>
+
+    <line x1="470" y1="590" x2="150" y2="590" class="call" />
+    <text x="310" y="581" class="lbl">Sealed. ... Ref 7Q2K</text>
+    <text x="310" y="609" class="sub">9. reply SMS</text>
+  </g>
+
+  <!-- Phase 2 -->
+  <g text-anchor="middle">
+    <line x1="150" y1="712" x2="820" y2="712" stroke="#9ca3af" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#a-grey)" />
+    <text x="485" y="703" class="lbl">Fifth worker, same factory, issue, place and month</text>
+    <text x="485" y="732" class="sub">steps 1 to 6 as above: a fifth different share point is stored</text>
+
+    <rect x="590" y="748" width="460" height="62" rx="8" fill="#ffffff" stroke="#047857" stroke-width="2" />
+    <text x="820" y="774" style="font-size:16px; font-weight:600; fill:#047857">5 share points rebuild the bucket secret</text>
+    <text x="820" y="798" style="font-size:16px; fill:#047857">unwrap 5 keys · decrypt 5 reports · write 1 case</text>
+
+    <line x1="820" y1="848" x2="1450" y2="848" class="open" />
+    <text x="1000" y="839" class="lbl code green">caseOpened</text>
+    <text x="1000" y="868" class="sub">Factory 4821 · Pay/OT · My line · 5 reports</text>
+
+    <line x1="820" y1="896" x2="470" y2="896" class="open" />
+    <text x="645" y="887" class="lbl code green">POST /sms/send</text>
+    <text x="645" y="916" class="sub">to all 5 masked numbers</text>
+
+    <line x1="470" y1="936" x2="150" y2="936" class="open" />
+    <text x="310" y="927" class="lbl green">Ref 7Q2K was grouped with others</text>
+    <text x="310" y="954" class="sub">each worker hears back</text>
+  </g>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#6b7280">
+    <line x1="40" y1="992" x2="90" y2="992" class="call" />
+    <text x="100" y="997">call</text>
+    <line x1="160" y1="992" x2="210" y2="992" class="ret" />
+    <text x="220" y="997">reply</text>
+    <text x="300" y="997">USSD takes the same path through /ussd/receive and /ussd/send, three screens per report. Ekota only ever sees masked numbers.</text>
+  </g>
+</svg>

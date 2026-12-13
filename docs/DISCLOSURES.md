@@ -34,6 +34,9 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   (sealed rows as hex, with a search that shows the plaintext is absent), and the shared API client and SignalR
   hooks. It ran the 7-step acceptance demo through the UI in headless Chrome, twice in a row, against both the
   Vite dev server and the build served by the API.
+- 13 Dec (Mahir): Claude Code ran the 7-step acceptance demo through the merged web app, drafted proposal pages
+  P5 (technical design) and P6 (Applink and user flows) from the code and the measured numbers, and drew the P6
+  sequence diagram (`P6-sequence.svg`, rendered to PNG with headless Edge).
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)
