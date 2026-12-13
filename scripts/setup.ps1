@@ -23,7 +23,9 @@ function Set-CustodianSecrets {
 function Set-ConsentKey {
   $lines = @(Get-Content .env)
   if ($lines -match '^CONSENT_KEY=.+') { return }
-  $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  # RandomNumberGenerator.GetBytes(int) is .NET Core only; Windows PowerShell 5.1 runs on .NET Framework
+  $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $key = [Convert]::ToBase64String($bytes)
   if ($lines -match '^CONSENT_KEY=') { $lines = $lines -replace '^CONSENT_KEY=.*', "CONSENT_KEY=$key" }
   else { $lines += "CONSENT_KEY=$key" }
   $lines | Set-Content .env
