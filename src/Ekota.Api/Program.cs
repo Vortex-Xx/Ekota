@@ -73,11 +73,21 @@ builder.Services.AddScoped<IOutboundMessenger, OutboundMessenger>();
 builder.Services.AddScoped<IntakeProcessor>();
 builder.Services.AddHostedService<IntakeWorker>();
 
+// Subscription: ekota join / ekota stop, and the monthly reminder (EKOTA_REMINDERS=on to broadcast)
+builder.Services.AddSingleton<ConsentHasher>();
+builder.Services.AddSingleton<SimSubscribers>();
+builder.Services.AddScoped<SubscriptionService>();
+builder.Services.AddScoped<Reminders>();
+builder.Services.AddSingleton(new ReminderOptions(Settings.Flag(config, "EKOTA_REMINDERS")));
+builder.Services.AddHostedService<MonthlyReminderScheduler>();
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<EkotaDbContext>().Database.EnsureCreated();
+    var db = scope.ServiceProvider.GetRequiredService<EkotaDbContext>();
+    db.Database.EnsureCreated();
+    db.UpgradeSchema();
 }
 app.Logger.LogInformation("{Applink}", applinkSettings.Describe());
 

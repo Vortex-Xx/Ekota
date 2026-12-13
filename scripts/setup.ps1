@@ -1,5 +1,42 @@
 # One-time setup on Windows (PowerShell). Run from the repo root:  .\scripts\setup.ps1
+# New custodian key and token in an existing .env (old sealed reports become unreadable; reset the demo after):
+#   .\scripts\setup.ps1 -RotateKeys
+param([switch]$RotateKeys)
 $ErrorActionPreference = "Stop"
+
+# Cryptographically secure randomness (Get-Random is not): the custodian key must be unguessable.
+# Rewrites only the CUSTODIAN_KEY and CUSTODIAN_TOKEN lines and prints neither value.
+function Set-CustodianSecrets {
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $keyBytes = New-Object byte[] 32; $rng.GetBytes($keyBytes)
+  $tokBytes = New-Object byte[] 24; $rng.GetBytes($tokBytes)
+  $key = [Convert]::ToBase64String($keyBytes)
+  $tok = [Convert]::ToBase64String($tokBytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
+  $lines = @(Get-Content .env)
+  foreach ($name in 'CUSTODIAN_KEY', 'CUSTODIAN_TOKEN') {
+    if (-not ($lines -match "^$name=")) { $lines += "$name=" }
+  }
+  $lines -replace '^CUSTODIAN_KEY=.*', "CUSTODIAN_KEY=$key" -replace '^CUSTODIAN_TOKEN=.*', "CUSTODIAN_TOKEN=$tok" | Set-Content .env
+}
+
+# The consent log's key: made once, never rotated (rotating it would orphan the existing consent records).
+function Set-ConsentKey {
+  $lines = @(Get-Content .env)
+  if ($lines -match '^CONSENT_KEY=.+') { return }
+  $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  if ($lines -match '^CONSENT_KEY=') { $lines = $lines -replace '^CONSENT_KEY=.*', "CONSENT_KEY=$key" }
+  else { $lines += "CONSENT_KEY=$key" }
+  $lines | Set-Content .env
+  Write-Host "Added a consent-log key to .env."
+}
+
+if ($RotateKeys) {
+  if (-not (Test-Path ".env")) { throw "No .env yet: run .\scripts\setup.ps1 first" }
+  Set-CustodianSecrets
+  Set-ConsentKey
+  Write-Host "New custodian key and token written to .env. Restart the custodian and the API, then reset the demo."
+  return
+}
 
 Write-Host "Checking tools..."
 dotnet --version
@@ -20,15 +57,10 @@ if (-not (Test-Path ".claude/skills/applink")) {
 # Local secrets
 if (-not (Test-Path ".env")) {
   Copy-Item .env.example .env
-  # Cryptographically secure randomness (Get-Random is not): the custodian key must be unguessable.
-  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-  $keyBytes = New-Object byte[] 32; $rng.GetBytes($keyBytes)
-  $tokBytes = New-Object byte[] 24; $rng.GetBytes($tokBytes)
-  $key = [Convert]::ToBase64String($keyBytes)
-  $tok = [Convert]::ToBase64String($tokBytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
-  (Get-Content .env) -replace '^CUSTODIAN_KEY=.*', "CUSTODIAN_KEY=$key" -replace '^CUSTODIAN_TOKEN=.*', "CUSTODIAN_TOKEN=$tok" | Set-Content .env
+  Set-CustodianSecrets
   Write-Host "Created .env with a fresh custodian key and token (dev only)."
 }
+Set-ConsentKey
 
 # Native tools write notices to stderr; check exit codes instead of relying on "Stop"
 $ErrorActionPreference = "Continue"

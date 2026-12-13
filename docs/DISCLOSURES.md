@@ -38,6 +38,11 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   P5 (technical design) and P6 (Applink and user flows) from the code and the measured numbers, and drew the P6
   sequence diagram (`P6-sequence.svg`, rendered to PNG with headless Edge). It also removed the unused CORS policy
   and quieted framework log lines, so a live session log shows only Ekota's own lines (`LogNoiseTests.cs`).
+- 13 Dec (Mahir, asked to finish every open coding task across the workstreams): Claude Code built Applink
+  Subscription (`ekota join` / `ekota stop`, a consent log keyed by `CONSENT_KEY`, and the monthly `tel:all`
+  reminder behind `EKOTA_REMINDERS`), the phone page's Monthly reminder card in `web/`, a `-RotateKeys` switch in
+  `scripts/setup.ps1`, and marked review findings R4 to R6 fixed in `THREAT_MODEL.md`, with tests in
+  `SubscriptionTests.cs`. It used the Applink skill's contract and validator for every new request body.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

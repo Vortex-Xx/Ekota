@@ -14,7 +14,7 @@ Theme 4 · Category 12: Cybersecurity, Digital Identity & Privacy.
 | API | Use |
 | --- | --- |
 | SMS (MO + MT), short code 21213, keyword `ekota` | Report by text: `ekota <factory> <issue 1-4> <where 1-3>`; sealed reference and case updates by SMS |
-| Subscription | Opt-in to free monthly check-in reminders |
+| Subscription | `ekota join` / `ekota stop` for one free reminder SMS a month (a single `tel:all` broadcast; Ekota keeps no subscriber list) |
 | USSD | Three-screen reporting flow (keyword requested from Applink; shown on the simulator meanwhile) |
 | Number masking | Ekota never sees a reporter's real number |
 
@@ -45,7 +45,7 @@ cd web; npm run build            # type-checks and builds the web app into the A
 ```
 
 ### Measured (13 Dec 2026)
-`dotnet test`: 149 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
+`dotnet test`: 187 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
 `scripts/measure.ps1` (the API's `Server-Timing` header), two runs of 100 each on the full local stack as the
 demo runs it (Debug build through `dotnet run`, k = 5, SQLite, Intel Core i5-12400, Windows 11):
 

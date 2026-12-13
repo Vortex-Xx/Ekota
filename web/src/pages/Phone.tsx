@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PhoneIcon } from '../components/Icons'
-import { api, ApiError, telOf, type Factory } from '../lib/api'
+import { api, type RemindersView, ApiError, telOf, type Factory } from '../lib/api'
 import { IssueLabels, LiveEvents, ScopeLabels, type OutboundView } from '../lib/contracts'
 import { timeLabel } from '../lib/format'
 import { RESET_EVENT } from '../lib/reset'
@@ -310,6 +310,17 @@ export default function Phone() {
 
         <div className="side-stack">
           <QuickReport phone={phone} factories={factories} busy={locked} onRun={quickReport} />
+          <MonthlyReminder
+            phone={phone}
+            busy={locked}
+            refreshKey={messages.length}
+            onText={(text) => {
+              if (locked) return
+              openSms()
+              void sendSms(text)
+            }}
+            onError={setError}
+          />
           <div className="card panel">
             <div className="panel-title">
               <h2>Messages to simulator phones</h2>
@@ -592,6 +603,73 @@ function QuickReport({ phone, factories, busy, onRun }: {
           Report from {phone}
         </button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Applink Subscription in the simulator: a phone texts "ekota join" or "ekota stop", and the demo button sends this
+ * month's reminder to the simulator phones that joined. Real subscribers get it from Applink's monthly broadcast.
+ */
+function MonthlyReminder({ phone, busy, refreshKey, onText, onError }: {
+  phone: string
+  busy: boolean
+  refreshKey: number
+  onText: (text: string) => void
+  onError: (message: string | null) => void
+}) {
+  const [view, setView] = useState<RemindersView | null>(null)
+  const [sending, setSending] = useState(false)
+  const load = useCallback(() => {
+    api.reminders().then(setView, () => setView(null))
+  }, [])
+  useEffect(load, [load, refreshKey]) // every new message may be a join or stop reply
+  useEffect(() => {
+    window.addEventListener(RESET_EVENT, load)
+    return () => window.removeEventListener(RESET_EVENT, load)
+  }, [load])
+
+  const send = async () => {
+    onError(null)
+    setSending(true)
+    try {
+      await api.sendReminder()
+      load()
+    } catch (e) {
+      onError(errorText(e))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const joined = view?.simulatorSubscribers ?? 0
+  const last = view?.lastRun
+  return (
+    <div className="card panel">
+      <div className="panel-title">
+        <h2>Monthly reminder</h2>
+        <span className="muted small">Applink Subscription, free to the worker</span>
+      </div>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        A worker texts <code>ekota join</code> for one free reminder SMS a month, and <code>ekota stop</code> to
+        leave. Ekota keeps no list of who joined: Applink does.
+      </p>
+      <div className="form-row">
+        <button className="btn" disabled={busy} onClick={() => onText('ekota join')}>
+          Join from {phone}
+        </button>
+        <button className="btn" disabled={busy} onClick={() => onText('ekota stop')}>
+          Stop
+        </button>
+        <button className="btn btn-primary" disabled={busy || sending || joined === 0} onClick={send}>
+          Send this month's reminder
+        </button>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>
+        {joined === 1 ? '1 simulator phone has' : `${joined} simulator phones have`} joined. Applink broadcast on
+        the 1st: {view?.enabled ? 'on' : 'off'}
+        {last ? ` · last ${last.month}: ${last.outcome}` : ''}
+      </p>
     </div>
   )
 }

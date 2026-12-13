@@ -11,6 +11,12 @@ public sealed record SmsReport(string FactoryCode, IssueCode Issue, ScopeCode Sc
 /// <summary><c>ekota status 7Q2K</c>.</summary>
 public sealed record SmsStatus(string RefCode) : SmsCommand;
 
+/// <summary><c>ekota join</c>: opt in to the free monthly reminder (Applink Subscription).</summary>
+public sealed record SmsJoin : SmsCommand;
+
+/// <summary><c>ekota stop</c>: opt out of the monthly reminder.</summary>
+public sealed record SmsStop : SmsCommand;
+
 /// <summary>Anything else: reply with the help text.</summary>
 public sealed record SmsInvalid : SmsCommand;
 
@@ -32,6 +38,9 @@ public static partial class SmsParser
         {
             parts.RemoveAt(0);
         }
+
+        if (parts.Count == 1 && parts[0].Equals("join", StringComparison.OrdinalIgnoreCase)) return new SmsJoin();
+        if (parts.Count == 1 && parts[0].Equals("stop", StringComparison.OrdinalIgnoreCase)) return new SmsStop();
 
         if (parts.Count == 2 && parts[0].Equals("status", StringComparison.OrdinalIgnoreCase))
         {

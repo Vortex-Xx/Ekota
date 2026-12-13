@@ -21,4 +21,19 @@ public static class Messages
 
     /// <summary>SMS reply, or the final USSD screen, when a report could not be sealed (e.g. the custodian is down).</summary>
     public const string TryAgainLater = "Ekota: Sorry, your report could not be saved. Please try again later.";
+
+    /// <summary>SMS reply to <c>ekota join</c> once Applink reports the subscriber REGISTERED. States price and frequency.</summary>
+    public const string RemindersOn = "Ekota: You will get 1 free reminder SMS each month. Reply ekota stop to end it.";
+
+    /// <summary>SMS reply to <c>ekota join</c> when Applink accepted the request but has not registered it yet.</summary>
+    public const string RemindersPending = "Ekota: Your request for a free monthly reminder was received. Applink will confirm it.";
+
+    /// <summary>SMS reply to <c>ekota stop</c>.</summary>
+    public const string RemindersOff = "Ekota: Reminders stopped. You can still report any time.";
+
+    /// <summary>SMS reply when Applink could not be reached or refused the subscription change.</summary>
+    public const string RemindersTryAgain = "Ekota: Sorry, your reminders could not be changed. Please try again later.";
+
+    /// <summary>The monthly broadcast to every subscriber (Applink tel:all). Says how to report and how to leave.</summary>
+    public const string MonthlyReminder = "Ekota: Any problem at work this month? Text ekota <factory> <issue 1-4> <where 1-3> to 21213. Free and sealed. Reply ekota stop to end.";
 }

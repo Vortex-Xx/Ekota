@@ -36,9 +36,12 @@ Report $(if ($cfg["APPLINK_APP_ID"]) { "PASS" } else { "FAIL" }) "APPLINK_APP_ID
 if ($live) {
   Report $(if ($cfg["APPLINK_PASSWORD"]) { "PASS" } else { "FAIL" }) "APPLINK_PASSWORD set (API key from the approval email)"
   Report $(if ($cfg["APPLINK_SMS_SEND_URL"] -like "https://api.applink.com.bd/*") { "PASS" } else { "FAIL" }) "APPLINK_SMS_SEND_URL points at api.applink.com.bd"
+  Report $(if ($cfg["APPLINK_SUBSCRIPTION_SEND_URL"] -like "https://api.applink.com.bd/*") { "PASS" } else { "WARN" }) "APPLINK_SUBSCRIPTION_SEND_URL set (ekota join / stop answer 'try again later' without it)"
+  Report $(if ($cfg["APPLINK_SUBSCRIPTION_QUERY_BASE_URL"] -like "https://api.applink.com.bd/*") { "PASS" } else { "WARN" }) "APPLINK_SUBSCRIPTION_QUERY_BASE_URL set (the monthly reminder checks the base size first)"
 }
 Report $(if ($cfg["APPLINK_CALLBACK_KEY"]) { "PASS" } else { "WARN" }) "APPLINK_CALLBACK_KEY set (receive URLs in the portal must end in ?key=<it>)"
 Report $(if ($cfg["CUSTODIAN_KEY"]) { "PASS" } else { "FAIL" }) "CUSTODIAN_KEY set"
+Report $(if ($cfg["CONSENT_KEY"]) { "PASS" } else { "WARN" }) "CONSENT_KEY set (run .\scripts\setup.ps1 -RotateKeys to add one)"
 Report $(if ($cfg["CUSTODIAN_TOKEN"] -and $cfg["CUSTODIAN_TOKEN"] -ne "change-me-random") { "PASS" } else { "FAIL" }) "CUSTODIAN_TOKEN set and not the placeholder"
 
 # 2. Egress IP must be the allow-listed one, or Applink answers E1303

@@ -15,6 +15,8 @@ public sealed class EkotaDbContext(DbContextOptions<EkotaDbContext> options) : D
     public DbSet<Bucket> Buckets => Set<Bucket>();
     public DbSet<CaseRecord> Cases => Set<CaseRecord>();
     public DbSet<RefCodeRecord> RefCodes => Set<RefCodeRecord>();
+    public DbSet<ConsentRecord> Consents => Set<ConsentRecord>();
+    public DbSet<ReminderRun> ReminderRuns => Set<ReminderRun>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -55,6 +57,46 @@ public sealed class EkotaDbContext(DbContextOptions<EkotaDbContext> options) : D
             e.ToTable("RefCodes");
             e.HasKey(r => r.RefCode);
         });
+
+        model.Entity<ConsentRecord>(e =>
+        {
+            e.ToTable("Consents");
+            e.HasKey(c => c.Id);
+        });
+
+        model.Entity<ReminderRun>(e =>
+        {
+            e.ToTable("ReminderRuns");
+            e.HasKey(r => r.Month);
+        });
+    }
+
+    /// <summary>
+    /// Tables added after the first release. <c>EnsureCreated</c> builds a new database whole but never changes an
+    /// existing one, so a database made before 13 Dec 2026 gets these here. Safe to run on every start.
+    /// </summary>
+    public void UpgradeSchema()
+    {
+        Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "Consents" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Consents" PRIMARY KEY AUTOINCREMENT,
+                "SubscriberHash" TEXT NOT NULL,
+                "Action" TEXT NOT NULL,
+                "Channel" TEXT NOT NULL,
+                "Wording" TEXT NOT NULL,
+                "Outcome" TEXT NOT NULL,
+                "Day" TEXT NOT NULL
+            );
+            """);
+        Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "ReminderRuns" (
+                "Month" TEXT NOT NULL CONSTRAINT "PK_ReminderRuns" PRIMARY KEY,
+                "StartedAt" INTEGER NOT NULL,
+                "BaseSize" INTEGER NULL,
+                "SimulatorRecipients" INTEGER NOT NULL,
+                "Outcome" TEXT NOT NULL
+            );
+            """);
     }
 }
 
@@ -110,4 +152,30 @@ public sealed class RefCodeRecord
     public string RefCode { get; set; } = "";
     public string Tag { get; set; } = "";
     public long SealedReportId { get; set; }
+}
+
+/// <summary>
+/// One opt-in or opt-out for the monthly reminder, kept as the consent record Applink's rules require: who (as a
+/// keyed hash, never the number), when (the day), through which channel, and the exact wording the worker was sent.
+/// Ekota keeps no list of subscribers: Applink holds it, so a stolen database cannot show who uses Ekota.
+/// </summary>
+public sealed class ConsentRecord
+{
+    public long Id { get; set; }
+    public string SubscriberHash { get; set; } = "";  // hex HMAC-SHA256(CONSENT_KEY, masked address)
+    public string Action { get; set; } = "";          // "join" | "stop"
+    public string Channel { get; set; } = "";         // "sms" | "simulator"
+    public string Wording { get; set; } = "";         // the reply text the worker received
+    public string Outcome { get; set; } = "";         // Applink subscriptionStatus, or the failure code
+    public DateOnly Day { get; set; }
+}
+
+/// <summary>One monthly reminder broadcast. The row is written before sending, so a month is never sent twice.</summary>
+public sealed class ReminderRun
+{
+    public string Month { get; set; } = "";           // yyyy-MM, Dhaka time
+    public DateTimeOffset StartedAt { get; set; }
+    public int? BaseSize { get; set; }                 // Applink subscriber count at send time, if known
+    public int SimulatorRecipients { get; set; }
+    public string Outcome { get; set; } = "";
 }

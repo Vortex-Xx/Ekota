@@ -14,7 +14,9 @@ DTO shapes are the frozen ones in `web/src/lib/contracts.ts`. JSON is camelCase;
 | `GET /api/factories` | `[{code, name, district}]` (synthetic demo factories 4821, 5307, 6150) |
 | `GET /api/db/sealed` | `[{id, tag, x, y, wrappedDk, nonce, ciphertext, createdDay, channel, opened}]`, byte fields as hex. `x` and `y` are cut to their first 12 digits plus `...`: once a bucket opens, its k full shares would let anyone rebuild the secret |
 | `GET /api/outbox` | `OutboundView[]`, newest first (last 100, in memory only). Simulator messages in full; a message to a real subscriber shows only `to: "tel:***"`, `message: "(sent via Applink; text not shown)"`, and appears only once Applink accepted it |
-| `POST /api/demo/reset` | 204. Development builds only (`scripts/dev.ps1` sets this), and only from the laptop itself |
+| `GET /api/reminders` | `{enabled, simulatorSubscribers, lastRun}`, `lastRun` = `{month, baseSize, simulatorRecipients, outcome}` or null. Counts only, and no Applink call: a page load never reaches Applink |
+| `POST /api/demo/reset` | 204. Also forgets the simulator's reminder sign-ups and their consent records (real ones stay). Development builds only (`scripts/dev.ps1` sets this), and only from the laptop itself |
+| `POST /api/demo/reminder` | `{sent}`: this month's reminder to the simulator phones that texted `ekota join`, and to nobody else. Laptop only. The Applink broadcast never goes out from here |
 | `GET /api/demo/ping` | 204 on the laptop, 403 through the tunnel. A harmless probe of the reset's guard (`scripts/golive-check.ps1`) |
 
 Any other `/api/...` path is a 404 (not the web app's `index.html`).
@@ -34,6 +36,24 @@ POST /api/sim/ussd  {"phone": "sim-01", "sessionId": "<any id, keep it for the s
 POST /api/sim/ussd  {"phone": "sim-01", "sessionId": "<same id>", "input": "2", "op": "mo-cont"}
   -> {"sessionId": "...", "messages": [OutboundView]}   // final screen has "final": true (mt-fin)
 ```
+
+SMS commands, for the simulator and for Applink alike: `ekota <factory> <issue 1-4> <where 1-3>` (report),
+`ekota status <ref>`, `ekota join` (free monthly reminder: Applink Subscription register) and `ekota stop`
+(unregister). A simulator phone's join is kept in memory and never reaches Applink.
+
+## Monthly reminder (Applink Subscription)
+
+- `ekota join` calls `POST /subscription/send` with `action "1"` and the sender's masked address exactly as received;
+  `ekota stop` sends `action "0"`. The reply follows `subscriptionStatus` (compared by prefix, so `"REGISTERED."`
+  counts): REGISTERED gives `Messages.RemindersOn`, anything else on join `RemindersPending`; UNREGISTERED gives
+  `RemindersOff`; a failure gives `RemindersTryAgain`.
+- Every join and stop writes a consent record: HMAC-SHA256(`CONSENT_KEY`, address), never the address, plus the day,
+  channel, outcome and the exact reply text. Ekota keeps no subscriber list.
+- With `EKOTA_REMINDERS=on`, the API checks every 30 minutes and, from the 1st to the 3rd of the month after 10:00
+  Dhaka time, sends `Messages.MonthlyReminder` once: `POST /subscription/query-base` first, then, if the base is not
+  empty, one `POST /sms/send` to `["tel:all"]`. The month is recorded before sending, so it never goes out twice.
+  Ordinary sends refuse `tel:all`.
+- Live mode needs `APPLINK_SUBSCRIPTION_SEND_URL` and `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`.
 
 Dial `*213*123*4821#` to skip the factory prompt, or `*213*123#` to be asked for it. A blank `sessionId` on
 `mo-init` gets a generated one in the response. Sessions expire after 2 minutes of inactivity.

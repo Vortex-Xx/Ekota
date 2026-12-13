@@ -61,9 +61,10 @@ public sealed class ApplinkClient
     public Task<ApplinkResponse> SendSmsAsync(IEnumerable<string> to, string message, CancellationToken ct = default)
     {
         var recipients = to.Select(ToTelAddress).ToList();
-        if (recipients.Any(r => r.Equals("tel:all", StringComparison.OrdinalIgnoreCase)))
+        if (recipients.Any(r => r.Equals(Broadcast, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ArgumentException("[applink] Broadcast (tel:all) is not used by Ekota.", nameof(to));
+            // A broadcast reaches every subscriber: it has its own, separately authorised path.
+            throw new ArgumentException("[applink] Use BroadcastSmsAsync for tel:all.", nameof(to));
         }
 
         return PostAsync("sms-send", new Dictionary<string, object?>
@@ -73,6 +74,50 @@ public sealed class ApplinkClient
             ["destinationAddresses"] = recipients,
         }, ct);
     }
+
+    /// <summary>The address that sends an SMS to the application's whole subscriber base.</summary>
+    public const string Broadcast = "tel:all";
+
+    /// <summary>
+    /// SMS to every subscriber (<c>tel:all</c>). Only the monthly reminder calls this, after checking the base size,
+    /// as the Applink skill requires. Never reachable from an inbound message.
+    /// </summary>
+    public Task<ApplinkResponse> BroadcastSmsAsync(string message, CancellationToken ct = default) =>
+        PostAsync("sms-send", new Dictionary<string, object?>
+        {
+            ["version"] = ApiVersion,
+            ["message"] = message,
+            ["destinationAddresses"] = new[] { Broadcast },
+        }, ct);
+
+    /// <summary>
+    /// Register (<paramref name="join"/> true, action "1") or unregister (action "0") one subscriber. The outcome
+    /// is <c>subscriptionStatus</c>, not the status code: compare it with <see cref="SubscriptionIs"/>.
+    /// </summary>
+    public async Task<(ApplinkResponse Result, string SubscriptionStatus)> SubscribeAsync(string subscriberId, bool join, CancellationToken ct = default)
+    {
+        var (result, data) = await PostRawAsync("subscription-send", new Dictionary<string, object?>
+        {
+            ["subscriberId"] = ToTelAddress(subscriberId),
+            ["action"] = join ? "1" : "0",
+        }, ct).ConfigureAwait(false);
+        return (result, Text(data, "subscriptionStatus") ?? string.Empty);
+    }
+
+    /// <summary>The number of registered subscribers. Applink sends it as a string; a bare number is accepted too.</summary>
+    public async Task<int> QueryBaseSizeAsync(CancellationToken ct = default)
+    {
+        var (_, data) = await PostRawAsync("subscription-query-base", new Dictionary<string, object?>(), ct).ConfigureAwait(false);
+        return int.TryParse(Text(data, "baseSize"), out var size) ? size
+            : throw new ApplinkException("S1000", "baseSize missing or not a number", "subscription-query-base");
+    }
+
+    /// <summary>
+    /// Compares a <c>subscriptionStatus</c> by prefix, trimmed and upper-cased: the published samples carry a trailing
+    /// dot ("UNREGISTERED."). <c>REGISTERED</c> never matches <c>UNREGISTERED</c>.
+    /// </summary>
+    public static bool SubscriptionIs(string? status, string expected) =>
+        (status ?? string.Empty).Trim().ToUpperInvariant().StartsWith(expected, StringComparison.Ordinal);
 
     /// <summary>One USSD screen. Echo the platform's sessionId; end every path with mt-fin.</summary>
     public Task<ApplinkResponse> SendUssdAsync(string sessionId, string to, string message, bool final, CancellationToken ct = default) =>
@@ -86,7 +131,16 @@ public sealed class ApplinkClient
             ["encoding"] = "440",
         }, ct);
 
-    private async Task<ApplinkResponse> PostAsync(string service, Dictionary<string, object?> body, CancellationToken ct)
+    private async Task<ApplinkResponse> PostAsync(string service, Dictionary<string, object?> body, CancellationToken ct) =>
+        (await PostRawAsync(service, body, ct).ConfigureAwait(false)).Result;
+
+    /// <summary>A string field, or a bare number written as text (the platform sends numbers as strings).</summary>
+    private static string? Text(JsonElement data, string name) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var v)
+            ? v.ValueKind switch { JsonValueKind.String => v.GetString(), JsonValueKind.Number => v.GetRawText(), _ => null }
+            : null;
+
+    private async Task<(ApplinkResponse Result, JsonElement Data)> PostRawAsync(string service, Dictionary<string, object?> body, CancellationToken ct)
     {
         var url = _settings.RequireEndpoint(service);
 
@@ -118,7 +172,7 @@ public sealed class ApplinkClient
                 {
                     throw new ApplinkException(failed.StatusCode, failed.StatusDetail, service);
                 }
-                return result;
+                return (result, data);
             }
             if (attempt == 1 && Transient.Contains(result.StatusCode))
             {
