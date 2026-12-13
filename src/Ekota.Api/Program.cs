@@ -17,9 +17,8 @@ var config = builder.Configuration;
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter<BucketState>()));
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter<BucketState>()));
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins("http://localhost:5173") // Vite dev server
-    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+// No CORS: the API serves the dashboard itself, and in development Vite proxies /api and /hubs, so every browser
+// call is same-origin. A policy would only log two "CORS policy execution failed" lines per request.
 
 // Request logging (Microsoft.AspNetCore.Hosting.Diagnostics) writes the full URL, and Applink callback URLs carry
 // the callback key (?key=...). Keep framework request and HTTP-client logs at Warning; Ekota logs its own lines.
@@ -27,6 +26,8 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 builder.Logging.AddFilter("Microsoft.AspNetCore.Routing", LogLevel.Warning);
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning); // SQL text, every query
+builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Result", LogLevel.Warning); // two lines per response
+builder.Logging.AddFilter("Microsoft.AspNetCore.StaticFiles", LogLevel.Warning); // one line per dashboard file
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
@@ -97,7 +98,6 @@ app.Use(async (ctx, next) =>
     }
 });
 
-app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles(); // web/ builds into wwwroot
 

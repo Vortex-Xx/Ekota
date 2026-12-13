@@ -36,7 +36,8 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   Vite dev server and the build served by the API.
 - 13 Dec (Mahir): Claude Code ran the 7-step acceptance demo through the merged web app, drafted proposal pages
   P5 (technical design) and P6 (Applink and user flows) from the code and the measured numbers, and drew the P6
-  sequence diagram (`P6-sequence.svg`, rendered to PNG with headless Edge).
+  sequence diagram (`P6-sequence.svg`, rendered to PNG with headless Edge). It also removed the unused CORS policy
+  and quieted framework log lines, so a live session log shows only Ekota's own lines (`LogNoiseTests.cs`).
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)
