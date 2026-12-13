@@ -15,7 +15,7 @@ The build targets one thing the jury must see: a report that stays sealed, even 
 - [x] **USSD flow on a web phone simulator:** the same three-screen flow as the real USSD will use, through the same `/ussd/receive` handler (done 13 Dec, `#/phone`)
 - [x] **Dashboard:** buckets showing "3 of 5, SEALED", a live unlock, a case view, and a database view that shows ciphertext only (done 13 Dec: `#/dashboard`, `#/db`)
 - [x] **Unlock notifications:** each reporter gets an SMS through their masked ID when their bucket opens (done; `AcceptanceTests` checks all five reporters are texted)
-- [ ] **Deployment:** public HTTPS callbacks on `https://ekota-api.onrender.com`, with outbound Applink calls from the allow-listed IP (13 Dec: the Render service still runs a placeholder echo app; switch it to the Caddy command in `deploy/render-forwarder/README.md`)
+- [ ] **Deployment:** public HTTPS callbacks on `https://ekota-api.onrender.com`, with outbound Applink calls from the allow-listed IP (13 Dec: not needed for Round 1. The deployed URL is optional on the form and is not submitted; set this up for live sessions and the finale with `deploy/render-forwarder/README.md`)
 - [x] **Docs:** README with run steps, threat model, and disclosures (AI tools and open-source use) (done 13 Dec)
 
 ### Later (finalist enhancement sprint)
@@ -311,7 +311,7 @@ Three parallel workstreams meet at shared contracts that are fixed in the skelet
 | Sun 13, 2–6 PM | Live SMS test on the whitelisted phone; fix bugs | P8 seal diagram; review P5 | P7 business plan; video storyboard |
 | Sun 13, 7–10 PM | **Record the demo video** (all three); Mahir writes P5–P6 |  |  |
 | Mon 14, 9 AM–1 PM | README, final merge, make the repo public | Final test run; disclosures | Edit the video (under 2 minutes) and assemble the PDF |
-| Mon 14, by 6 PM | **Submit the form:** PDF, GitHub link, video, deployed URL |  |  |
+| Mon 14, by 6 PM | **Submit the form:** PDF, GitHub link, video (deployed URL is optional: not submitted) |  |  |
 
 If Applink approval hasn't arrived by Sunday 1 PM, the Team Lead phones +880 1959 97 93 76. The video then shows live SMS if approved, or the mock plus simulator, stated honestly.
 
@@ -350,7 +350,7 @@ The build is done when the 7-step demo below runs twice in a row without a manua
 - [ ] Proposal PDF, 8 pages in English, with page 6 showing the API sequence and user flows
 - [ ] Public GitHub repo with README, run steps, THREAT\_MODEL.md and DISCLOSURES.md
 - [ ] Demo video under 2:00, in English, showing Applink working (live SMS, or the mock stated honestly)
-- [ ] Deployed URL: `https://ekota-api.onrender.com` (dashboard served from the API)
+- [x] Deployed URL: optional on the form (checked 13 Dec), not submitted. Ekota runs on the laptop, so a public link would be down whenever the laptop is off
 - [ ] Form submitted by the Team Lead before 6 PM; screenshot of the confirmation saved
 
 ### Risks and fallbacks
