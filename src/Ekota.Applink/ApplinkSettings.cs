@@ -19,6 +19,8 @@ public sealed class ApplinkSettings
     public string BaseUrl { get; set; } = "http://127.0.0.1:8089"; // APPLINK_BASE_URL (mock default port)
     public string? SmsSendUrl { get; set; }                    // APPLINK_SMS_SEND_URL
     public string? UssdSendUrl { get; set; }                   // APPLINK_USSD_SEND_URL (not provisioned yet)
+    public string? SubscriptionSendUrl { get; set; }           // APPLINK_SUBSCRIPTION_SEND_URL (register / unregister)
+    public string? SubscriptionQueryBaseUrl { get; set; }      // APPLINK_SUBSCRIPTION_QUERY_BASE_URL (base size)
 
     /// <summary>
     /// APPLINK_CALLBACK_KEY (optional, never log). Applink does not sign callbacks, so when this is set the
@@ -42,6 +44,8 @@ public sealed class ApplinkSettings
         s.BaseUrl = (Value(config, "APPLINK_BASE_URL") ?? s.BaseUrl).TrimEnd('/');
         s.SmsSendUrl = Value(config, "APPLINK_SMS_SEND_URL")?.TrimEnd('/');
         s.UssdSendUrl = Value(config, "APPLINK_USSD_SEND_URL")?.TrimEnd('/');
+        s.SubscriptionSendUrl = Value(config, "APPLINK_SUBSCRIPTION_SEND_URL")?.TrimEnd('/');
+        s.SubscriptionQueryBaseUrl = Value(config, "APPLINK_SUBSCRIPTION_QUERY_BASE_URL")?.TrimEnd('/');
         s.CallbackKey = Value(config, "APPLINK_CALLBACK_KEY");
         // The local mock rejects a request without a password (E1312), and .env ships with it empty. In Mock mode
         // only, stand in a placeholder that is no credential anywhere. Live mode still requires the real one.
@@ -64,13 +68,16 @@ public sealed class ApplinkSettings
     {
         "sms-send" => SmsSendUrl ?? MockFallback("/sms/send", "APPLINK_SMS_SEND_URL"),
         "ussd-send" => UssdSendUrl ?? MockFallback("/ussd/send", "APPLINK_USSD_SEND_URL"),
+        "subscription-send" => SubscriptionSendUrl ?? MockFallback("/subscription/send", "APPLINK_SUBSCRIPTION_SEND_URL"),
+        "subscription-query-base" => SubscriptionQueryBaseUrl ?? MockFallback("/subscription/query-base", "APPLINK_SUBSCRIPTION_QUERY_BASE_URL"),
         _ => throw new ArgumentException($"[applink] Unknown service '{service}'", nameof(service)),
     };
 
     /// <summary>Safe to log: no credentials.</summary>
     public string Describe() =>
         $"Applink{{mode={Mode}, applicationId={ApplicationId}, password=***, sms={(SmsSendUrl ?? (IsLive ? "off" : BaseUrl + "/sms/send"))}, " +
-        $"ussd={(UssdSendUrl ?? (IsLive ? "off" : BaseUrl + "/ussd/send"))}, callbackKey={(CallbackKey is null ? "off" : "on")}}}";
+        $"ussd={(UssdSendUrl ?? (IsLive ? "off" : BaseUrl + "/ussd/send"))}, " +
+        $"subscription={(SubscriptionSendUrl ?? (IsLive ? "off" : BaseUrl + "/subscription/send"))}, callbackKey={(CallbackKey is null ? "off" : "on")}}}";
 
     private string MockFallback(string path, string variable) => IsLive
         ? throw new InvalidOperationException(

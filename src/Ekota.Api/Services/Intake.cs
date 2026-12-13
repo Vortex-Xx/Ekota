@@ -74,6 +74,7 @@ public sealed class IntakeProcessor(
     EkotaDbContext db,
     LiveFeed live,
     ReplyLimiter limiter,
+    SubscriptionService subscriptions,
     ILogger<IntakeProcessor> log,
     TimeProvider clock)
 {
@@ -121,6 +122,12 @@ public sealed class IntakeProcessor(
                     _ => Messages.SmsHelp,
                 };
                 if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, reply, ct));
+                break;
+
+            case SmsCommand opt when opt is SmsJoin or SmsStop:
+                // The change happens even when the reply is capped: the worker asked for it.
+                var change = await subscriptions.ChangeAsync(work.From, join: opt is SmsJoin, ct);
+                if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, change, ct));
                 break;
 
             default:

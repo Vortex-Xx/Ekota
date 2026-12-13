@@ -126,14 +126,24 @@ Reproduce: `$env:EKOTA_BENCH=1; dotnet test tests/Ekota.Seal.Tests -c Release --
 
 `src/Ekota.Api/Services/SealService.cs` and `HttpCustodianClient.cs` checked against the spec:
 
-| # | Finding | Severity | Suggested fix (API owner) |
-| --- | --- | --- | --- |
-| R1 | Stores only tag, x, y, wrappedDk, nonce, ciphertext, day, channel; dk and payload bytes are zeroed; the reply address is inside the ciphertext | OK | - |
-| R2 | Never holds K; rebuilds s only in `TryOpenAsync` once `Count >= Threshold`, and zeroes the wrap key | OK | - |
-| R3 | Dedupe on unique `(Tag, X)` returns the original ref code | OK | - |
-| R4 | `TryOpenAsync` reimplements the Lagrange/unwrap/decrypt loop | Low | Optionally call `SealOpener.Open`, which also refuses < k distinct shares and names the failing row |
-| R5 | API k and custodian k are configured separately (L7) | Low | At startup, `GET {CUSTODIAN_URL}/health` and fail if `threshold` differs from `SEAL_THRESHOLD` |
-| R6 | X and Y are ~157-digit decimals and the DB view shows hex: a 4-digit code such as `4821` can appear in them by chance (about 1% per row in the hex columns) | Demo risk | In acceptance step 3, search for a payload fragment or the factory name rather than the bare code, or say on camera that a stray digit match is random |
-| R7 | The custodian receives label and reporter ID in clear (L2) | By spec | Roadmap: OPRF custodian |
+| # | Finding | Severity | Suggested fix (API owner) | Status (13 Dec) |
+| --- | --- | --- | --- | --- |
+| R1 | Stores only tag, x, y, wrappedDk, nonce, ciphertext, day, channel; dk and payload bytes are zeroed; the reply address is inside the ciphertext | OK | - | - |
+| R2 | Never holds K; rebuilds s only in `TryOpenAsync` once `Count >= Threshold`, and zeroes the wrap key | OK | - | - |
+| R3 | Dedupe on unique `(Tag, X)` returns the original ref code | OK | - | - |
+| R4 | `TryOpenAsync` reimplements the Lagrange/unwrap/decrypt loop | Low | Optionally call `SealOpener.Open`, which also refuses < k distinct shares and names the failing row | Fixed: `SealService` opens through `SealOpener.Open`; a bad row keeps the bucket sealed and is logged (`SealReviewTests`) |
+| R5 | API k and custodian k are configured separately (L7) | Low | At startup, `GET {CUSTODIAN_URL}/health` and fail if `threshold` differs from `SEAL_THRESHOLD` | Fixed: `CustodianThresholdCheck` stops the API when the custodian's k differs (`SealReviewTests`) |
+| R6 | X and Y are ~157-digit decimals and the DB view shows hex: a 4-digit code such as `4821` can appear in them by chance (about 1% per row in the hex columns) | Demo risk | In acceptance step 3, search for a payload fragment or the factory name rather than the bare code, or say on camera that a stray digit match is random | Fixed: acceptance step 3 searches for words ("Pay", "line", "sim-01"), never the bare code (`AcceptanceTests`) |
+| R7 | The custodian receives label and reporter ID in clear (L2) | By spec | Roadmap: OPRF custodian | Open: roadmap |
 
 No deviation was found that stores plaintext, logs secrets, or opens below threshold.
+
+### Monthly reminder (Applink Subscription, added 13 Dec)
+
+`ekota join` and `ekota stop` register and unregister the sender with Applink. Ekota keeps **no list of
+subscribers**: Applink holds it, and the reminder goes out as one broadcast to `tel:all`, so a stolen database cannot
+show which workers use Ekota. Each opt-in and opt-out is kept as a consent record (Applink's rule) with
+HMAC-SHA256(`CONSENT_KEY`, masked address) instead of the address, plus the day, the channel and the exact reply
+text. With `CONSENT_KEY`, Ekota can show that a given number consented; without it, the hashes identify no one. The
+broadcast runs only with `EKOTA_REMINDERS=on`, at most once a month, after checking the base size
+(`SubscriptionTests`).

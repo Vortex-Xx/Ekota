@@ -42,6 +42,14 @@ public static partial class AppEndpoints
                     r.CreatedDay.ToString("yyyy-MM-dd"), r.Channel.ToString(), r.OpenedAt is not null)));
 
         app.MapGet("/api/outbox", (OutboxLog outbox) => outbox.Recent());
+
+        // Monthly reminder status. Reads only what Ekota already has: a page load never makes an Applink call.
+        app.MapGet("/api/reminders", async (ReminderOptions options, SimSubscribers sims, EkotaDbContext db) =>
+        {
+            var last = await db.ReminderRuns.AsNoTracking().OrderByDescending(r => r.Month).FirstOrDefaultAsync();
+            return new RemindersView(options.Enabled, sims.Count,
+                last is null ? null : new ReminderRunView(last.Month, last.BaseSize, last.SimulatorRecipients, last.Outcome));
+        });
     }
 
     /// <summary>The first <see cref="PreviewLength"/> characters of a share coordinate, then an ellipsis.</summary>
@@ -85,15 +93,22 @@ public static partial class AppEndpoints
         // A harmless probe for scripts/golive-check.ps1: 204 on the laptop, 403 through the tunnel.
         demo.MapGet("/ping", () => Results.NoContent());
 
-        // Clears reports, buckets, cases and refs; keeps factories. Never reachable through the tunnel.
-        demo.MapPost("/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions) =>
+        // Clears reports, buckets, cases, refs and the simulator's reminder sign-ups; keeps factories. Never reachable through the tunnel.
+        // This month's reminder, to the simulator phones that texted "ekota join" and to nobody else: the Applink
+        // broadcast (tel:all) only ever goes out from the monthly schedule.
+        demo.MapPost("/reminder", async (Reminders reminders, CancellationToken ct) =>
+            Results.Ok(new { sent = await reminders.SendToSimulatorsAsync(ct) }));
+
+        demo.MapPost("/reset", async (EkotaDbContext db, OutboxLog outbox, UssdSessionStore sessions, SimSubscribers sims) =>
         {
             await db.RefCodes.ExecuteDeleteAsync();
             await db.SealedReports.ExecuteDeleteAsync();
             await db.Cases.ExecuteDeleteAsync();
             await db.Buckets.ExecuteDeleteAsync();
+            await db.Consents.Where(c => c.Channel == "simulator").ExecuteDeleteAsync(); // real consent records stay
             outbox.Clear();
             sessions.Clear();
+            sims.Clear();
             return Results.NoContent();
         });
     }
@@ -143,3 +158,7 @@ public sealed record SimUssd(string? Phone, string? SessionId, string? Input, st
 public sealed record SealedRowView(
     long Id, string Tag, string X, string Y, string WrappedDk, string Nonce, string Ciphertext,
     string CreatedDay, string Channel, bool Opened);
+
+public sealed record RemindersView(bool Enabled, int SimulatorSubscribers, ReminderRunView? LastRun);
+
+public sealed record ReminderRunView(string Month, int? BaseSize, int SimulatorRecipients, string Outcome);

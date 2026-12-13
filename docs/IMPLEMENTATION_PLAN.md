@@ -21,7 +21,8 @@ The build targets one thing the jury must see: a report that stays sealed, even 
 ### Later (finalist enhancement sprint)
 
 - Live USSD, once Applink assigns a keyword
-- Monthly pulse with hard garbling, Subscription opt-in and reminder broadcasts
+- Monthly pulse with hard garbling (Subscription opt-in and the monthly reminder broadcast were built on 13 Dec:
+  `ekota join` / `ekota stop`, see `docs/API.md`)
 - Redis session store, Postgres, an OPRF-based custodian, resolution-confirmation loop, Bangla SMS text
 
 ### Key decisions

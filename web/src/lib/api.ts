@@ -10,6 +10,13 @@ export interface SealedRow {
   createdDay: string; channel: string; opened: boolean
 }
 
+/** GET /api/reminders: the monthly reminder (Applink Subscription). Counts only; no subscriber is listed. */
+export interface RemindersView {
+  enabled: boolean
+  simulatorSubscribers: number
+  lastRun: { month: string; baseSize: number | null; simulatorRecipients: number; outcome: string } | null
+}
+
 export type UssdOp = 'mo-init' | 'mo-cont'
 export interface SimReply { messages: OutboundView[] }
 export interface UssdReply extends SimReply { sessionId: string }
@@ -56,6 +63,9 @@ export const api = {
   simUssd: (phone: string, sessionId: string, input: string, op: UssdOp) =>
     request<UssdReply>('POST', '/api/sim/ussd', { phone, sessionId, input, op }),
   resetDemo: () => request<void>('POST', '/api/demo/reset'),
+  reminders: () => request<RemindersView>('GET', '/api/reminders'),
+  /** This month's reminder to the simulator phones that joined; never the Applink broadcast. */
+  sendReminder: () => request<{ sent: number }>('POST', '/api/demo/reminder'),
 }
 
 /** "sim-01" -> "tel:sim-01", the address the API uses in OutboundView.to. */
