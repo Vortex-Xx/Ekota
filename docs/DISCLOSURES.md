@@ -1,5 +1,9 @@
 # Disclosures (AppQuest 2.0 rules: declare earlier work, open-source and AI tool use)
 
+## Applink integration status (14 Dec 2026)
+
+Applink approved APP_019309 for testing on 14 Dec, but Ekota is **not yet connected to the live platform**. Everything shown, tested and filmed runs against **Applink's official mock server**, which checks every request against Applink's published contract. Two things stand between us and live traffic: Applink accepts calls only from an allow-listed **static IPv4 address**, and we have none (our one machine is a laptop on a home connection whose IP changes); and Applink's callbacks need a **public HTTPS server**, which we have not deployed (the Render URL serves only a placeholder). Going live needs a small server with a static IPv4 (about $5 a month), its IP allow-listed by Applink, and our callback URLs pointed at it. USSD is paused by Applink for all new codes.
+
 ## Earlier work
 None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2026).
 

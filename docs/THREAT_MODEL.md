@@ -21,7 +21,7 @@ factory, issue, scope and month ("sealed until corroborated").
 ## 2. Parties and trust boundaries
 
 ```
- worker phone --SMS/USSD--> Banglalink/Applink --HTTPS--> Render front door --tunnel--> Ekota API --HTTP+token--> Custodian
+ worker phone --SMS/USSD--> Banglalink/Applink --HTTPS--> public front door --------> Ekota API --HTTP+token--> Custodian
                                                                                           |                       (holds K,
                                                                                           v                        writes nothing)
                                                                                     SQLite (ciphertext,
@@ -35,6 +35,9 @@ factory, issue, scope and month ("sealed until corroborated").
 | API -> custodian | Bucket label (factory, issue, scope, month), masked reporter ID, a fresh dk |
 | Custodian -> API | Tag, share (x, y), wrapped dk. Never s, never K |
 | API -> database | Only tag, x, y, wrapped dk, nonce, ciphertext, day, channel, counts |
+
+The diagram is the planned deployment. Today everything runs on one laptop against Applink's official mock server:
+there is no public front door and no static IPv4 for Applink's allow-list yet, so no live traffic reaches Ekota.
 
 ## 3. What each party can learn
 
