@@ -113,6 +113,29 @@ public sealed class SubscriptionService(
         await db.SaveChangesAsync(ct);
         return reply;
     }
+
+    /// <summary>
+    /// Records a change Applink reports: the authoritative state, including <c>START ekota</c> / <c>STOP ekota</c>,
+    /// which Applink handles itself and Ekota never sees as an SMS. Applink sends its own confirmation, so Ekota
+    /// does not reply. Status is compared by prefix ("UNREGISTERED." counts).
+    /// </summary>
+    public async Task RecordNoticeAsync(string from, string status, CancellationToken ct)
+    {
+        var action = ApplinkClient.SubscriptionIs(status, "UNREGISTERED") ? "stop"
+            : ApplinkClient.SubscriptionIs(status, "REGISTERED") ? "join" : "other";
+        db.Consents.Add(new ConsentRecord
+        {
+            SubscriberHash = hasher.Hash(from),
+            Action = action,
+            Channel = "applink",
+            Wording = "Applink subscriber notification",
+            Outcome = status.Trim(),
+            Day = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(Reminders.Dhaka).DateTime),
+        });
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Subscription notice {Action} status={Status} subscriber={Subscriber}",
+            action, status.Trim(), ApplinkClient.MaskAddress(from));
+    }
 }
 
 /// <summary>EKOTA_REMINDERS=on turns on the monthly broadcast. Off by default: tel:all reaches every subscriber.</summary>

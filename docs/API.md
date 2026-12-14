@@ -53,7 +53,13 @@ SMS commands, for the simulator and for Applink alike: `ekota <factory> <issue 1
   Dhaka time, sends `Messages.MonthlyReminder` once: `POST /subscription/query-base` first, then, if the base is not
   empty, one `POST /sms/send` to `["tel:all"]`. The month is recorded before sending, so it never goes out twice.
   Ordinary sends refuse `tel:all`.
-- Live mode needs `APPLINK_SUBSCRIPTION_SEND_URL` and `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`.
+- Workers can also text `START ekota` / `STOP ekota` to 21213: Applink handles those itself and sends its own
+  confirmation. Its notification to `/subscription/notify` (also sent after `ekota join` / `stop`) is queued after
+  the S1000 and recorded as a consent record with channel `applink` and Applink's status as the outcome; Ekota does
+  not reply. Duplicates (same subscriber, status and `timeStamp`) are dropped. In Live mode a notification must carry
+  our API key in `password` (compared in constant time, never logged), or it is ignored.
+- Live mode needs `APPLINK_SUBSCRIPTION_SEND_URL` and `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`
+  (`scripts/set-live.ps1` sets them and asks for the API key without showing it).
 
 Dial `*213*123*4821#` to skip the factory prompt, or `*213*123#` to be asked for it. A blank `sessionId` on
 `mo-init` gets a generated one in the response. Sessions expire after 2 minutes of inactivity.

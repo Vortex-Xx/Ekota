@@ -20,6 +20,9 @@ public sealed record SmsWork(string From, string Text) : IntakeWork;
 
 public sealed record UssdWork(string From, string SessionId, string Operation, string Message) : IntakeWork;
 
+/// <summary>Applink's subscriber notification, e.g. after a worker texts <c>START ekota</c> or <c>STOP ekota</c>.</summary>
+public sealed record SubscriptionNotice(string From, string Status) : IntakeWork;
+
 /// <summary>Callbacks acknowledge Applink first, then drop work here.</summary>
 public sealed class IntakeQueue
 {
@@ -84,6 +87,7 @@ public sealed class IntakeProcessor(
     {
         SmsWork sms => ProcessSmsAsync(sms, ct),
         UssdWork ussd => ProcessUssdAsync(ussd, ct),
+        SubscriptionNotice notice => subscriptions.RecordNoticeAsync(notice.From, notice.Status, ct),
         _ => Task.CompletedTask,
     };
 
