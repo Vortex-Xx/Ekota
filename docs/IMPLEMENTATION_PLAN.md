@@ -222,7 +222,7 @@ Factory codes are 4 digits. Seed three demo factories: 4821, 5307 and 6150.
 
 ## Applink integration and hosting
 
-Applink needs to call us at fixed HTTPS URLs, and we must call Applink from the allow-listed IP 103.187.95.129. The laptop does both: it runs the API and makes the outbound calls. Render acts only as the stable public front door.
+Applink needs to call us at fixed HTTPS URLs, and we must call Applink from the allow-listed IP (our home IP; kept out of the repo, set as `APPLINK_ALLOWED_IP` in `.env`). The laptop does both: it runs the API and makes the outbound calls. Render acts only as the stable public front door.
 
 ### What is already provisioned (APP\_019309, pending approval)
 
@@ -233,8 +233,8 @@ Applink needs to call us at fixed HTTPS URLs, and we must call Applink from the 
 | Subscription notification URL | `https://ekota-api.onrender.com/subscription/notify` |
 | Charging | Off for SMS in both directions and for Subscription |
 | Number masking | On |
-| Allowed host IP | 103.187.95.129 (home) |
-| Whitelisted number | 8801976596382 |
+| Allowed host IP | Home IP (private; `APPLINK_ALLOWED_IP` in `.env`) |
+| Whitelisted number | One team phone (number kept private) |
 | USSD | Not provisioned. Keyword requested from support on 11 Dec |
 
 ### Hosting chain
@@ -242,7 +242,7 @@ Applink needs to call us at fixed HTTPS URLs, and we must call Applink from the 
 1. **Laptop:** `dotnet run` for the API on `http://localhost:5080` and the custodian on `http://localhost:5090`.
 2. **Tunnel:** ngrok with the free static domain (preferred, because its URL never changes), or `cloudflared tunnel --url http://localhost:5080` (its URL changes on every restart).
 3. **Render front door (`ekota-api`):** replace the echo placeholder with the `caddy:2` image and the Docker command `caddy reverse-proxy --from :10000 --to https://<tunnel-host> --change-host-header`. When the tunnel URL changes, update only this command.
-4. **Before any live test:** check the home IP is still 103.187.95.129 at api.ipify.org. If it has changed, email support with the new IP.
+4. **Before any live test:** check the home IP still matches `APPLINK_ALLOWED_IP` (`golive-check.ps1` does it). If it has changed, email support with the new IP.
 5. **Free-tier sleep:** Render sleeps after 15 minutes idle and takes about a minute to wake. Open the URL 2 minutes before recording or the live demo.
 
 ### Configuration (`.env`, never committed)
@@ -272,7 +272,7 @@ SEAL_THRESHOLD=5
 
 - [ ] Put the API key in `.env` and set `APPLINK_MODE=Live`
 - [ ] Run the skill's `smoke-test` against the live API (subscription `query-base` is the cheapest check)
-- [ ] Send a test SMS to 8801976596382 and confirm it arrives
+- [ ] Send a test SMS to the whitelisted phone and confirm it arrives
 - [ ] Text `ekota 4821 1 1` from that phone and see it reach `/sms/receive` through Render and the tunnel
 - [ ] Record this working on camera for the video
 

@@ -39,6 +39,6 @@ cannot turn the app into an SMS cannon.
 ## Before every live session
 
 Run `.\scripts\golive-check.ps1`: it checks `.env`, that the laptop's public IP is still the allow-listed
-103.187.95.129, that the API and custodian answer, that the Render URL reaches the laptop, and that the
+one (`APPLINK_ALLOWED_IP` in `.env`), that the API and custodian answer, that the Render URL reaches the laptop, and that the
 laptop-only endpoints are refused from outside (it probes the harmless `/api/demo/ping`, never the reset).
 

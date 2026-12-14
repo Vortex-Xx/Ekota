@@ -127,7 +127,7 @@ Help me set up the hosting chain in deploy/render-forwarder/README.md. Install a
 static domain (or cloudflared if ngrok fails), pointing at http://localhost:5080. Give me the exact Render
 settings to change service ekota-api to the caddy:2 image with the reverse-proxy Docker command. Then verify with
 curl that https://ekota-api.onrender.com/health and a POST to /sms/receive both reach my laptop and return S1000.
-Add a scripts/live.ps1 that starts the tunnel and checks that my public IP still equals 103.187.95.129 (warn
+Add a scripts/live.ps1 that starts the tunnel and checks that my public IP still equals the allow-listed IP (warn
 loudly if not).
 ```
 
@@ -135,7 +135,7 @@ loudly if not).
 ```
 Applink approved APP_019309. Using the applink skill's go-live checklist: put my API key in .env (never commit
 it), set APPLINK_MODE=Live and APPLINK_BASE_URL=https://api.applink.com.bd, and run the skill's smoke test
-(subscription query-base first). Send a test SMS to tel:8801976596382. Then I'll text "ekota 4821 1 1" to 21213
+(subscription query-base first). Send a test SMS to the whitelisted phone. Then I'll text "ekota 4821 1 1" to 21213
 from that phone; watch the logs and confirm the full round trip (sealed reply received). Fix anything that fails
 and add a regression test for it.
 ```

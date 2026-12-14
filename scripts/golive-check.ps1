@@ -5,7 +5,7 @@
 #   .\scripts\golive-check.ps1 -SkipPublic     # tunnel / Render not up yet
 param(
   [string]$PublicUrl = "https://ekota-api.onrender.com",
-  [string]$AllowedIp = "103.187.95.129",
+  [string]$AllowedIp = "",   # default: APPLINK_ALLOWED_IP in .env (kept out of the repo)
   [string]$LocalApi = "http://localhost:5080",
   [string]$Custodian = "http://localhost:5090",
   [switch]$SkipPublic
@@ -45,11 +45,13 @@ Report $(if ($cfg["CONSENT_KEY"]) { "PASS" } else { "WARN" }) "CONSENT_KEY set (
 Report $(if ($cfg["CUSTODIAN_TOKEN"] -and $cfg["CUSTODIAN_TOKEN"] -ne "change-me-random") { "PASS" } else { "FAIL" }) "CUSTODIAN_TOKEN set and not the placeholder"
 
 # 2. Egress IP must be the allow-listed one, or Applink answers E1303
-try {
+if (-not $AllowedIp) { $AllowedIp = $cfg["APPLINK_ALLOWED_IP"] }
+if (-not $AllowedIp) { Report WARN "APPLINK_ALLOWED_IP not set in .env: cannot check the egress IP against Applink's allow-list" }
+else { try {
   $ip = (Invoke-RestMethod -TimeoutSec 10 "https://api.ipify.org").Trim()
   if ($ip -eq $AllowedIp) { Report PASS "Public IP is the allow-listed $AllowedIp" }
   else { Report FAIL "Public IP is $ip, not ${AllowedIp}: email Applink support with the new IP before testing" }
-} catch { Report FAIL "Could not read the public IP from api.ipify.org" }
+} catch { Report FAIL "Could not read the public IP from api.ipify.org" } }
 
 # 3. Local processes
 foreach ($svc in @(@{ Name = "API"; Url = "$LocalApi/health" }, @{ Name = "Custodian"; Url = "$Custodian/health" })) {
@@ -78,6 +80,6 @@ if (-not $SkipPublic) {
 }
 
 Write-Host ""
-Write-Host "Manual: whitelisted test phone 8801976596382 in hand; Applink smoke test: .claude/skills/applink/scripts/smoke-test.ps1"
+Write-Host "Manual: the whitelisted test phone in hand; Applink smoke test: .claude/skills/applink/scripts/smoke-test.ps1"
 if ($failures -gt 0) { Write-Host "$failures check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed." -ForegroundColor Green
