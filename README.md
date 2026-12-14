@@ -1,8 +1,9 @@
 # Ekota (একতা) — No one reports alone
 
 Garment workers report workplace problems from any Banglalink phone, by SMS or USSD. Each report is sealed
-with Shamir secret sharing and stays unreadable, even to the Ekota team, until enough different workers at the
-same factory report the same issue. Then it opens as a corroborated case for the compliance team, and every
+with Shamir secret sharing and stays sealed until enough different workers at the same factory report the same
+issue. A stolen database reveals nothing, and an early opening would show in the key custodian's ledger
+(`docs/THREAT_MODEL.md`, L9). Then it opens as a corroborated case for the compliance team, and every
 reporter gets an SMS update through their masked number.
 
 Built for **AppQuest 2.0** (Applink × hSenid Mobile × Banglalink) by **Team Ouroboros** (Inter-University track).
@@ -45,7 +46,7 @@ cd web; npm run build            # type-checks and builds the web app into the A
 ```
 
 ### Measured (13 Dec 2026)
-`dotnet test`: 192 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
+`dotnet test`: 197 API tests and 40 seal tests pass (3 seal benchmarks are opt-in). Server time from
 `scripts/measure.ps1` (the API's `Server-Timing` header), two runs of 100 each on the full local stack as the
 demo runs it (Debug build through `dotnet run`, k = 5, SQLite, Intel Core i5-12400, Windows 11):
 

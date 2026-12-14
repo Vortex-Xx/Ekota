@@ -39,7 +39,9 @@ POST /api/sim/ussd  {"phone": "sim-01", "sessionId": "<same id>", "input": "2", 
 
 SMS commands, for the simulator and for Applink alike: `ekota <factory> <issue 1-4> <where 1-3>` (report),
 `ekota status <ref>`, `ekota join` (free monthly reminder: Applink Subscription register) and `ekota stop`
-(unregister). A simulator phone's join is kept in memory and never reaches Applink.
+(unregister). A simulator phone's join is kept in memory and never reaches Applink. A report must name a factory
+in the `Factories` table (the demo registry: 4821, 5307, 6150): an unknown code gets the help text by SMS, or the
+factory prompt again by USSD, and nothing is sealed.
 
 ## Monthly reminder (Applink Subscription)
 
@@ -60,6 +62,9 @@ SMS commands, for the simulator and for Applink alike: `ekota <factory> <issue 1
   our API key in `password` (compared in constant time, never logged), or it is ignored.
 - Live mode needs `APPLINK_SUBSCRIPTION_SEND_URL` and `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`
   (`scripts/set-live.ps1` sets them and asks for the API key without showing it).
+- Applink does not sign callbacks, so in Live mode set `APPLINK_CALLBACK_KEY` and have the receive URLs end in
+  `?key=<it>`: `scripts/set-live.ps1 -CallbackBase https://<public host>` makes the key and copies the URLs to send
+  to Applink support, without printing the key. Without it the API logs a warning at startup (threat model L10).
 
 Dial `*213*123*4821#` to skip the factory prompt, or `*213*123#` to be asked for it. A blank `sessionId` on
 `mo-init` gets a generated one in the response. Sessions expire after 2 minutes of inactivity.
@@ -90,6 +95,15 @@ The API opens a bucket with `SealOpener.Open` (Ekota.Seal), which unwraps each d
 A bucket that reaches k but does not open (a share or payload fails authentication) stays sealed and is logged
 as an error naming the bucket and the failing row.
 `tests/Ekota.Api.Tests/TestHost.cs` (`FakeCustodian`) is a reference for the expected behaviour.
+
+```
+GET {CUSTODIAN_URL}/audit
+X-Custodian-Token: <CUSTODIAN_TOKEN>
+  -> 200 {"since": "<ISO time>", "buckets": [{"tag": "<hex>", "sharesIssued": 3}]}
+```
+
+The issuance ledger (threat model L9): distinct shares the custodian issued per tag since it started. For an
+honest API, `sharesIssued` equals the bucket's `count` on the dashboard; more means someone minted shares.
 
 ## Notes
 

@@ -90,6 +90,12 @@ using (var scope = app.Services.CreateScope())
     db.UpgradeSchema();
 }
 app.Logger.LogInformation("{Applink}", applinkSettings.Describe());
+if (applinkSettings.IsLive && applinkSettings.CallbackKey is null)
+{
+    // Applink does not sign callbacks (threat model L10): without the key, k forged posts open a bucket.
+    app.Logger.LogWarning("APPLINK_CALLBACK_KEY is not set: anyone who finds the public callback URLs can post forged reports. " +
+                          "Run .\\scripts\\set-live.ps1 -CallbackBase <public URL> and have Applink register the URLs it copies");
+}
 
 // "Server-Timing: app;dur=<ms>" on every response (read by scripts/measure.ps1), and a log line per Applink callback.
 app.Use(async (ctx, next) =>

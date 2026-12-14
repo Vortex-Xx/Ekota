@@ -29,17 +29,22 @@ public sealed record UssdSubmit(string FactoryCode, IssueCode Issue, ScopeCode S
 /// </summary>
 public static class UssdFlow
 {
-    /// <summary>mo-init. <paramref name="dialled"/> is e.g. <c>*213*123*4821#</c> or <c>*213*123#</c>.</summary>
-    public static UssdStep Start(string? dialled)
+    /// <summary>
+    /// mo-init. <paramref name="dialled"/> is e.g. <c>*213*123*4821#</c> or <c>*213*123#</c>. A factory code that
+    /// <paramref name="isKnownFactory"/> rejects (a typo, most likely) is asked for again instead of being sealed into
+    /// a bucket of its own that would never open. Without the check, any 4-digit code is accepted.
+    /// </summary>
+    public static UssdStep Start(string? dialled, Func<string, bool>? isKnownFactory = null)
     {
         var factory = FactoryFromDialString(dialled);
-        return factory is null
-            ? new UssdContinue(new UssdSession(UssdStage.AskFactory), Messages.UssdAskFactory)
-            : new UssdContinue(new UssdSession(UssdStage.AskIssue, factory), Messages.UssdScreen1(factory));
+        if (factory is null) return new UssdContinue(new UssdSession(UssdStage.AskFactory), Messages.UssdAskFactory);
+        return IsKnown(factory, isKnownFactory)
+            ? new UssdContinue(new UssdSession(UssdStage.AskIssue, factory), Messages.UssdScreen1(factory))
+            : new UssdContinue(new UssdSession(UssdStage.AskFactory), Messages.InvalidPrefix + Messages.UssdAskFactory);
     }
 
     /// <summary>mo-cont. A missing (expired) session starts over at the factory prompt.</summary>
-    public static UssdStep Next(UssdSession? session, string? input)
+    public static UssdStep Next(UssdSession? session, string? input, Func<string, bool>? isKnownFactory = null)
     {
         var key = (input ?? string.Empty).Trim();
 
@@ -49,7 +54,7 @@ public static class UssdFlow
                 return new UssdContinue(new UssdSession(UssdStage.AskFactory), Messages.UssdAskFactory);
 
             case { Stage: UssdStage.AskFactory }:
-                return Codes.IsFactoryCode(key)
+                return IsKnown(key, isKnownFactory)
                     ? new UssdContinue(new UssdSession(UssdStage.AskIssue, key), Messages.UssdScreen1(key))
                     : new UssdContinue(session, Messages.InvalidPrefix + Messages.UssdAskFactory);
 
@@ -71,6 +76,9 @@ public static class UssdFlow
                 return new UssdContinue(new UssdSession(UssdStage.AskFactory), Messages.UssdAskFactory);
         }
     }
+
+    private static bool IsKnown(string code, Func<string, bool>? isKnownFactory) =>
+        Codes.IsFactoryCode(code) && (isKnownFactory?.Invoke(code) ?? true);
 
     /// <summary><c>*213*NNN*4821#</c> gives 4821; <c>*213*NNN#</c> gives null (ask for it).</summary>
     public static string? FactoryFromDialString(string? dialled)

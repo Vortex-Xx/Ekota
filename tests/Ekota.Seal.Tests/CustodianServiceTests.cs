@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Ekota.Seal;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -122,6 +124,59 @@ public class CustodianServiceTests(CustodianFactory factory) : IClassFixture<Cus
         Assert.Contains(core.Tag(Label), raw); // same derivation as the shared CustodianCore
     }
 
+    [Fact]
+    public async Task AuditNeedsTheToken()
+    {
+        var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/audit")).StatusCode);
+        using var wrong = new HttpRequestMessage(HttpMethod.Get, "/audit");
+        wrong.Headers.Add("X-Custodian-Token", "wrong-token");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(wrong)).StatusCode);
+    }
+
+    [Fact]
+    public async Task MintedSharesOpenABucketButShowInTheLedger()
+    {
+        // Threat model L9: the custodian cannot tell a real reporter from an invented one.
+        const string label = "6150|4|3|2026-11";
+        var realDk = SealCrypto.NewDataKey();
+        var real = await Issue(label, "tel:masked-real-worker", realDk);
+        var sealedReport = SealCrypto.Encrypt(realDk, "real report"u8.ToArray());
+        var rows = new List<SealedRow>
+        {
+            new(real.X, real.Y, Convert.FromBase64String(real.WrappedDk), sealedReport[..SealCrypto.NonceLength], sealedReport[SealCrypto.NonceLength..]),
+        };
+        Assert.Equal(1, (await AuditAsync()).Issued(real.Tag));
+
+        // Whoever holds the token asks for k shares under invented reporter IDs...
+        for (var i = 1; i <= CustodianFactory.Threshold; i++)
+        {
+            var dk = SealCrypto.NewDataKey();
+            var fake = await Issue(label, $"tel:invented-{i}", dk);
+            var payload = SealCrypto.Encrypt(dk, [0]);
+            rows.Add(new SealedRow(fake.X, fake.Y, Convert.FromBase64String(fake.WrappedDk), payload[..SealCrypto.NonceLength], payload[SealCrypto.NonceLength..]));
+        }
+
+        // ...and opens the real report early: the token alone is enough.
+        Assert.Equal("real report", Encoding.UTF8.GetString(SealOpener.Open(rows, CustodianFactory.Threshold)[0]));
+
+        // The ledger shows it: k + 1 shares issued for a bucket whose database holds one report.
+        var audit = await AuditAsync();
+        Assert.Equal(1 + CustodianFactory.Threshold, audit.Issued(real.Tag));
+        Assert.DoesNotContain("|", audit.Raw); // no bucket label
+        Assert.DoesNotContain("invented", audit.Raw); // no reporter ID
+    }
+
+    [Fact]
+    public async Task LedgerCountsARepeatedReporterOnce()
+    {
+        const string label = "5307|3|1|2026-11";
+        var first = await Issue(label, "tel:sim-21", SealCrypto.NewDataKey());
+        await Issue(label, "tel:sim-21", SealCrypto.NewDataKey());
+        await Issue(label, "tel:sim-22", SealCrypto.NewDataKey());
+        Assert.Equal(2, (await AuditAsync()).Issued(first.Tag));
+    }
+
     [Theory]
     [InlineData(null, CustodianFactory.Token)]
     [InlineData("AAAA", CustodianFactory.Token)]
@@ -136,6 +191,24 @@ public class CustodianServiceTests(CustodianFactory factory) : IClassFixture<Cus
         };
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         Assert.Throws<InvalidOperationException>(() => CustodianSettings.Load(config));
+    }
+
+    private sealed record Audit(string Raw, JsonElement Body)
+    {
+        public int Issued(string tag) => Body.GetProperty("buckets").EnumerateArray()
+            .Where(b => b.GetProperty("tag").GetString() == tag)
+            .Select(b => b.GetProperty("sharesIssued").GetInt32())
+            .SingleOrDefault();
+    }
+
+    private async Task<Audit> AuditAsync()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/audit");
+        request.Headers.Add("X-Custodian-Token", CustodianFactory.Token);
+        var response = await factory.CreateClient().SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var raw = await response.Content.ReadAsStringAsync();
+        return new Audit(raw, JsonDocument.Parse(raw).RootElement);
     }
 
     private async Task<IssueResponse> Issue(string label, string reporter, byte[] dk)

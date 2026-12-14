@@ -158,7 +158,7 @@ export default function Dashboard() {
           <h1>Dashboard</h1>
           <p>
             Each report is sealed in a bucket for one factory, issue, place and month. A bucket opens only when{' '}
-            {threshold} different workers report the same thing. Until then nobody can read it, not even Ekota.
+            {threshold} different workers report the same thing. Until then it stays sealed, and the database alone reveals nothing.
           </p>
         </div>
         <span className="spacer" />

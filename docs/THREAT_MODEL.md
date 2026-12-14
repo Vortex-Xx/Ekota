@@ -16,14 +16,14 @@ factory, issue, scope and month ("sealed until corroborated").
 | Key K | Custodian process memory, from env `CUSTODIAN_KEY` | Never sent, never logged, never stored by Ekota |
 | Bucket identity | `Buckets.Tag`, `SealedReports.Tag` | `HMAC-SHA256(K, "tag|" + label)`: without K a tag cannot be linked to a factory or issue |
 | Reporter identity | Inside the ciphertext only | x is `PRF(K, "x|" + label + "|" + reporter)`; the masked reply address sits inside the ciphertext |
-| Custodian API | `POST /seal/issue` | Shared token in `X-Custodian-Token`, constant-time compare; mTLS in production |
+| Custodian API | `POST /seal/issue`, `GET /audit` | Shared token in `X-Custodian-Token`, constant-time compare; mTLS in production |
 
 ## 2. Parties and trust boundaries
 
 ```
  worker phone --SMS/USSD--> Banglalink/Applink --HTTPS--> Render front door --tunnel--> Ekota API --HTTP+token--> Custodian
                                                                                           |                       (holds K,
-                                                                                          v                        stores nothing)
+                                                                                          v                        writes nothing)
                                                                                     SQLite (ciphertext,
                                                                                     shares, counts)
 ```
@@ -43,10 +43,11 @@ factory, issue, scope and month ("sealed until corroborated").
 | Factory management | No | Opened cases only | Has no access to the API, the DB or the custodian |
 | Someone with a stolen or seized Ekota database | No | Number of buckets, reports per bucket, report day and channel | Ciphertext under per-report keys; fewer than k shares of s reveal nothing (Shamir is information-theoretic) |
 | Dashboard viewer | No | Tag prefix and "n of k" per sealed bucket | Factory, issue and scope appear only after opening |
-| Ekota operator (API + DB) alone | No, by design | Everything at intake time (see limit L1) | Without K it cannot derive s below threshold |
-| Custodian alone, honest | No | Nothing kept | Stateless, logs no bodies |
+| Ekota operator (API + DB + custodian token) alone | **Yes, early, but it shows** | Everything at intake time (L1); stored reports by minting shares (L9) | Without K it cannot derive s, but the token lets it ask the custodian for shares under invented reporter IDs. The custodian's ledger (`GET /audit`) records every share |
+| Custodian alone, honest | No | The issuance ledger: tags and the distinct shares issued per tag, in memory | Writes nothing to disk, logs no bodies |
 | Custodian alone, malicious | **Yes, going forward** | Each request's label and reporter ID | It receives the bucket label and reporter ID in every `/seal/issue` call (limit L2) |
-| Operator and custodian together | Yes | Everything | K plus the DB opens any bucket. Mitigation: an independent custodian operator |
+| Operator and custodian together | Yes | Everything | K plus the DB opens any bucket, and the custodian can hide its ledger. Mitigation: an independent custodian operator |
+| Anyone posting to the public callback URLs | Can force an early opening | That a bucket held real reports, once it opens | Applink does not sign callbacks: k forged senders open a bucket unless `APPLINK_CALLBACK_KEY` is set (L10) |
 | Anyone tampering with stored rows | No undetected change | - | AES-GCM tags on both dk and payload; a wrong share rebuilds a wrong s and the unwrap fails |
 
 ## 4. Known limits
@@ -58,8 +59,8 @@ factory, issue, scope and month ("sealed until corroborated").
   to the custodian in clear. An honest custodian keeps nothing, but a malicious one could log reports from that
   point on. Mitigations now: independent operator, no logging, token auth. Later: the OPRF-based custodian on the
   roadmap, which derives tag and x from a blinded label so the custodian never sees it.
-- **L3. Operator and custodian collusion opens everything.** Production must run the custodian under a
-  separate organisation (an NGO or an auditor).
+- **L3. Operator and custodian collusion opens everything, without a trace.** Production must run the custodian
+  under a separate organisation (an NGO or an auditor). The operator alone can open early too, but visibly (L9).
 - **L4. Several SIMs count as several reporters.** One person with k SIMs can open a bucket alone. An opened
   bucket starts an investigation, never a penalty, so the payoff for faking is low.
 - **L5. Metadata.** Counts per tag, report days and channel are visible below threshold. Tags are unlinkable to
@@ -70,6 +71,21 @@ factory, issue, scope and month ("sealed until corroborated").
   lower than the custodian's, unlock rebuilds a wrong secret and fails closed (no early opening is possible: the
   polynomial degree is fixed by the custodian). The custodian's `/health` reports its k so this can be checked.
 - **L8. Managed memory.** .NET strings (the parsed report, the reporter ID) cannot be zeroed; byte buffers are.
+- **L9. The custodian token can mint shares** (found in the 14 Dec review). The custodian issues a share to any
+  caller with `CUSTODIAN_TOKEN`, for any reporter ID, and cannot tell a real worker from an invented one. Labels are
+  guessable (factory, issue, scope, month), so whoever holds the token (Ekota's operator, or someone who takes the
+  API's `.env` together with `ekota.db`) can ask for k shares under invented reporter IDs, rebuild a bucket's secret
+  and open its stored reports early. `CustodianServiceTests.MintedSharesOpenABucketButShowInTheLedger` shows it.
+  Mitigation now: the custodian's issuance ledger records the distinct shares it issued per tag and serves them at
+  `GET /audit`; an auditor compares `sharesIssued` with the bucket's count on the dashboard, and more shares than
+  reports means someone minted shares. It detects, it does not prevent, and it starts empty after a custodian
+  restart (and a demo reset clears the API's buckets but not the ledger). Roadmap: a durable ledger signed by the
+  custodian's operator, and share requests that must carry proof of a genuine Applink message.
+- **L10. Applink does not sign callbacks.** Anyone who finds the public callback URLs can post forged SMS; k forged
+  sender addresses open a bucket early, create a false case and text its real reporters. The application ID is no
+  secret. Mitigation: `APPLINK_CALLBACK_KEY`, a random value the receive URLs must carry as `?key=` (compared in
+  constant time). `scripts/set-live.ps1 -CallbackBase <public URL>` makes the key and copies the URLs to send to
+  Applink support; the API logs a warning at startup in Live mode without it, and `golive-check.ps1` warns too.
 
 ## 5. Custodian API surface and key handling
 
@@ -83,12 +99,15 @@ factory, issue, scope and month ("sealed until corroborated").
   `y = f(x)` by Horner, `wrappedDk = AES-GCM(HKDF(a_0), dk)`. PRF = HMAC-SHA256 in counter mode (`[i] || msg`,
   i = 1..3) to 66 bytes, big-endian, mod p = 2^521 - 1.
 - Only .NET built-ins: `HMACSHA256`, `HKDF`, `AesGcm`, `BigInteger`, `RandomNumberGenerator`.
+- `GET /audit` with the same token -> `{since, buckets: [{tag, sharesIssued}]}`: the issuance ledger (L9), the
+  distinct x values issued per tag since the process started. It holds no label and no reporter ID; tags and
+  counts are already visible on the dashboard. 401 without the token.
 - K is generated by `scripts/setup.ps1` with a CSPRNG into `.env`, which is git-ignored. Rotating K orphans every
   sealed bucket: plan rotation at a month boundary.
 
 ## 6. Evidence
 
-### Tests (`tests/Ekota.Seal.Tests`, 37 passing, 3 opt-in benchmarks)
+### Tests (`tests/Ekota.Seal.Tests`, 40 passing, 3 opt-in benchmarks)
 
 | Property (spec) | Test | Result |
 | --- | --- | --- |
@@ -100,6 +119,7 @@ factory, issue, scope and month ("sealed until corroborated").
 | 6. One flipped byte anywhere fails decryption | `ShamirPropertyTests.TamperedCiphertextFails` (every byte position) | Pass |
 | Custodian: auth, validation, determinism, k shares unwrap every dk, k-1 do not, no secret in responses | `CustodianServiceTests` | Pass |
 | Opener: refuses < k distinct shares, duplicates do not count, a lie about k fails, tampering is reported per row | `SealOpenerTests` | Pass |
+| Ledger: k minted shares open a real report (L9) and show in `/audit`; a repeat reporter counts once; no label or reporter ID; token required | `CustodianServiceTests` | Pass |
 
 The SQLite leakage test seals 4 reports (k = 5) for synthetic factory 7394 through the API's own
 `EkotaDbContext`, then scans the raw `.db` file (UTF-8 and UTF-16) for the factory code, bucket label, issue

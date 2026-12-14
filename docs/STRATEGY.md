@@ -4,7 +4,7 @@ Dec 11, 2026 · @Mahir
 
 ## Verdict and the next 72 hours
 
-**Build Ekota (একতা, "unity"): a sealed workplace-grievance escrow for garment workers that runs on any Banglalink phone through USSD and SMS.** A worker's report stays cryptographically sealed, unreadable even to the Ekota team, until a set number of different workers at the same factory report the same issue. Only then does it open as a case for the factory's and the buyer's compliance teams. Tagline: *No one reports alone.*
+**Build Ekota (একতা, "unity"): a sealed workplace-grievance escrow for garment workers that runs on any Banglalink phone through USSD and SMS.** A worker's report stays cryptographically sealed, with no early opening that would go unnoticed, until a set number of different workers at the same factory report the same issue. Only then does it open as a case for the factory's and the buyer's compliance teams. Tagline: *No one reports alone.*
 
 It scored 80/100 in my evaluation against the official rubric. The runner-up, a cash-on-delivery fraud filter, scored 70. Ekota is a credible finalist and a real contender for champion, not a sure win.
 
@@ -189,7 +189,7 @@ Six concepts survived first screening, and only two scored above 65. Every idea 
 
 ### 1. Ekota (selected, 80)
 
-- **Strongest point:** a threshold escrow that no one can open early. It rests on current randomized-trial evidence from Bangladeshi factories.
+- **Strongest point:** a threshold escrow that no one can open early without leaving a trace. It rests on current randomized-trial evidence from Bangladeshi factories.
 - **Biggest weakness:** business viability. Buyers buy slowly, and factory associations have resisted wider complaints mechanisms.
 - **Why judges might reject it:** they could see it as politically sensitive for a Banglalink event, or doubt that the cryptography is real.
 - **Competitors:** Amader Kotha, RSC, Ulula, Laborlink, Callisto, and the reporting-escrow RCT.
@@ -253,7 +253,7 @@ Ekota has two parts that share one USSD code. **Pulse** is a monthly one-screen 
 | --- | --- |
 | Name | Ekota (একতা, "unity") |
 | Tagline | No one reports alone |
-| One sentence | Garment workers report problems from any Banglalink phone, and each report stays sealed, unreadable even to Ekota, until enough co-workers report the same thing |
+| One sentence | Garment workers report problems from any Banglalink phone, and each report stays sealed until enough co-workers report the same thing |
 | Theme and category | Theme 4, Category 12 Cybersecurity, Digital Identity & Privacy. Alternative: Theme 2, Category 07 GovTech & Civic Innovation. Neither affects the score |
 | Core problem | Workers under-report abuse because the first person to speak up can be identified and punished |
 | Users | Garment workers, often on shared or basic phones; factory HR and compliance teams; brand due-diligence teams; helplines and grievance bodies as channel partners |
@@ -339,12 +339,12 @@ Ekota has two parts that share one USSD code. **Pulse** is a monthly one-screen 
 | --- | --- | --- |
 | 0:00–0:15 | Statistic: 1.8% report harassment when asked directly; many more when answers are made safe | The problem is silence, not absence |
 | 0:15–0:35 | A real Banglalink basic phone dials `*213*77*4821#`; two screens; "Sealed. Ref 7Q2K" | Applink USSD working, three taps |
-| 0:35–1:05 | Split screen: dashboard "Line 7, Pay/OT, 1 of 5, SEALED"; database view shows ciphertext only; reports 2 to 4 arrive from the simulator and a second phone | Not even Ekota can read it |
+| 0:35–1:05 | Split screen: dashboard "Line 7, Pay/OT, 1 of 5, SEALED"; database view shows ciphertext only; reports 2 to 4 arrive from the simulator and a second phone | A stolen database reveals nothing |
 | 1:05–1:25 | Report 5 arrives and the bucket opens live: case created, five pseudonymous reporters, issue, scope | The core innovation |
 | 1:25–1:40 | Each reporter's phone receives an SMS through its masked number | Pseudonymous follow-up over Applink SMS |
 | 1:40–2:00 | Pulse heat map with the garbling rate shown; one line on the business model and the LkSG/CSDDD link | Impact and viability |
 
-**What makes it memorable:** the moment the padlock turns over, plus the line "We built a system that cannot read your report, until your co-workers agree."
+**What makes it memorable:** the moment the padlock turns over, plus the line "We built a system that keeps your report sealed until your co-workers agree."
 
 **Live finale demo:** two or three team phones with whitelisted Banglalink SIMs, plus the simulator for the rest. Invite one judge to file report 5 from the simulator and unlock the case.
 
@@ -412,7 +412,7 @@ Win on one unforgettable moment, the sealed bucket opening live, and back it wit
 2. **What would make me reject it.** Crypto claims that collapse under one question ("Can your server read it?"). Live USSD not working. Workers paying ৳8 per report. A pitch that sounds like campaigning against factories.
 3. **The single most impressive feature to build.** The live threshold unlock: "1 of 5, sealed" through "5 of 5", then the case opens and SMS updates go out to masked numbers.
 4. **What not to spend time on.** A mobile app, any LLM or chatbot, Bangla NLP, blockchain, a full OPRF, login systems, and dashboard polish the video never shows.
-5. **How to stand out among 100 teams.** Most teams will show a USSD menu that leads to an SMS. Ekota shows a property that no one else can claim: a report that its own operator cannot read.
+5. **How to stand out among 100 teams.** Most teams will show a USSD menu that leads to an SMS. Ekota shows a property that no one else can claim: a report that its own operator cannot open early without leaving a trace.
 6. **The 60-second pitch.** See below.
 7. **The strongest live demo.** One judge files report 5 from the simulator and watches the case open. Their "phone" then receives a pseudonymous update.
 8. **What must be done for a credible submission.** Approval emails sent; one Applink API live or whitelisted; property tests passing; README with the threat model and disclosures; a video under 2 minutes; all 8 PDF pages, with page 6 showing the USSD flow and API sequence and page 8 the one-picture explanation.

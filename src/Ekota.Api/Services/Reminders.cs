@@ -38,8 +38,9 @@ public sealed class ConsentHasher
         _key = key;
     }
 
+    /// <summary>The address is opaque (a masked hash on Applink): hashed as given, only trimmed, never case-folded.</summary>
     public string Hash(string address) =>
-        Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(address.Trim().ToLowerInvariant())));
+        Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(address.Trim())));
 }
 
 /// <summary>
