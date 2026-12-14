@@ -55,7 +55,7 @@
 
     <rect x="690" y="24" width="260" height="72" rx="12" fill="#111827" />
     <text x="820" y="56" class="head" style="fill:#ffffff">Ekota API</text>
-    <text x="820" y="80" class="headsub" style="fill:#d1d5db">via Render front door + tunnel</text>
+    <text x="820" y="80" class="headsub" style="fill:#d1d5db">on Applink's mock until go-live</text>
 
     <rect x="1060" y="24" width="220" height="72" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="2" />
     <text x="1170" y="56" class="head">Key custodian</text>

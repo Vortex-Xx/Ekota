@@ -12,6 +12,8 @@ Theme 4 · Category 12: Cybersecurity, Digital Identity & Privacy.
 > Status: in active development for the 14 Dec 2026 submission. See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Applink integration
+
+**Status: not yet live.** Applink approved APP_019309 for testing on 14 Dec, but Ekota is **not yet connected to the live platform**. Everything shown, tested and filmed runs against **Applink's official mock server**, which checks every request against Applink's published contract. Two things stand between us and live traffic: Applink accepts calls only from an allow-listed **static IPv4 address**, and we have none (our one machine is a laptop on a home connection whose IP changes); and Applink's callbacks need a **public HTTPS server**, which we have not deployed (the Render URL serves only a placeholder). Going live needs a small server with a static IPv4 (about $5 a month), its IP allow-listed by Applink, and our callback URLs pointed at it. USSD is paused by Applink for all new codes.
 | API | Use |
 | --- | --- |
 | SMS (MO + MT), short code 21213, keyword `ekota` | Report by text: `ekota <factory> <issue 1-4> <where 1-3>`; sealed reference and case updates by SMS |
@@ -59,8 +61,9 @@ The p95 lands on the bucket openings (20 of the 100 reports rebuild the secret a
 timings are in `docs/THREAT_MODEL.md`, section 6.
 
 ## Going live
-`deploy/render-forwarder/README.md` covers the public front door (Render + Caddy → tunnel → laptop) and the
-callback key. Run `.\scripts\golive-check.ps1` before every live session. The API's endpoints and payloads are
+Not done yet: it needs a server with a static IPv4 that Applink allow-lists (see the status above).
+`deploy/render-forwarder/README.md` sketches a public front door (Render + Caddy → tunnel → laptop), and
+`scripts/set-live.ps1` switches from the mock and sets the callback key. Run `.\scripts\golive-check.ps1` before every live session. The API's endpoints and payloads are
 in `docs/API.md`.
 
 ## Repository
