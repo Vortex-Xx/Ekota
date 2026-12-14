@@ -146,4 +146,6 @@ show which workers use Ekota. Each opt-in and opt-out is kept as a consent recor
 HMAC-SHA256(`CONSENT_KEY`, masked address) instead of the address, plus the day, the channel and the exact reply
 text. With `CONSENT_KEY`, Ekota can show that a given number consented; without it, the hashes identify no one. The
 broadcast runs only with `EKOTA_REMINDERS=on`, at most once a month, after checking the base size
-(`SubscriptionTests`).
+(`SubscriptionTests`). Applink's own `START ekota` / `STOP ekota` reach Ekota only as a subscriber notification;
+those are recorded the same way. Since Applink does not sign callbacks, a notification counts in Live mode only if it
+carries our API key, so a forger cannot fill the consent log.

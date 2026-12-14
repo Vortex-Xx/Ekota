@@ -43,6 +43,11 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   reminder behind `EKOTA_REMINDERS`), the phone page's Monthly reminder card in `web/`, a `-RotateKeys` switch in
   `scripts/setup.ps1`, and marked review findings R4 to R6 fixed in `THREAT_MODEL.md`, with tests in
   `SubscriptionTests.cs`. It used the Applink skill's contract and validator for every new request body.
+- 14 Dec (Mahir): Claude Code read Applink's approval and support emails with Mahir's permission and, from them,
+  added `scripts/set-live.ps1` (asks for the API key hidden: the key was in the email Claude read, but Claude did not copy it
+  into any file, command or message), recorded Applink's
+  subscriber notifications (`START ekota` / `STOP ekota`) in the consent log with an API-key check, updated page 6's
+  statuses (approved for testing; USSD paused by Applink), and drafted the IP whitelisting reply for Mahir to send.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

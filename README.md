@@ -45,7 +45,7 @@ cd web; npm run build            # type-checks and builds the web app into the A
 ```
 
 ### Measured (13 Dec 2026)
-`dotnet test`: 187 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
+`dotnet test`: 192 API tests and 37 seal tests pass (3 seal benchmarks are opt-in). Server time from
 `scripts/measure.ps1` (the API's `Server-Timing` header), two runs of 100 each on the full local stack as the
 demo runs it (Debug build through `dotnet run`, k = 5, SQLite, Intel Core i5-12400, Windows 11):
 

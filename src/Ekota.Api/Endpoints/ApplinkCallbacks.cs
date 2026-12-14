@@ -46,15 +46,17 @@ public static class ApplinkCallbacks
             return Results.Json(Ack);
         });
 
-        app.MapPost("/subscription/notify", async (HttpRequest req, ApplinkSettings settings, ILoggerFactory lf) =>
+        app.MapPost("/subscription/notify", async (HttpRequest req, IntakeQueue queue, RequestDeduper dedupe, ApplinkSettings settings, ILoggerFactory lf) =>
         {
-            // The body carries our Applink password: read only the two fields we need, log neither the
-            // raw payload nor the password.
+            // The body carries our Applink password: it is compared in constant time and never logged, nor is
+            // the raw payload. Applink may deliver the same change twice: dedupe on subscriber + status + time.
             var body = await ReadAsync(req);
-            if (body is { } b && IsOurs(req, b, settings, lf))
+            if (body is { } b && IsOurs(req, b, settings, lf) && HasOurPassword(b, settings, lf)
+                && Str(b, "subscriberId") is { Length: > 0 } subscriber && Str(b, "status") is { Length: > 0 } status
+                && IsAllowedSender(req, subscriber, lf)
+                && dedupe.FirstSeen($"notify|{subscriber}|{status}|{Str(b, "timeStamp")}"))
             {
-                lf.CreateLogger("Ekota.Subscription").LogInformation("Subscription notify status={Status} subscriber={Subscriber}",
-                    Str(b, "status"), ApplinkClient.MaskAddress(Str(b, "subscriberId")));
+                queue.Enqueue(new SubscriptionNotice(subscriber, status));
             }
             return Results.Json(Ack);
         });
@@ -88,6 +90,20 @@ public static class ApplinkCallbacks
         }
         if (string.IsNullOrEmpty(settings.ApplicationId) || Str(body, "applicationId") == settings.ApplicationId) return true;
         lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a callback for a different applicationId");
+        return false;
+    }
+
+    /// <summary>
+    /// Applink does not sign callbacks, but the subscriber notification carries our API key. In Live mode a notice
+    /// without it is ignored, so nobody else can write consent records. (The local mock does not send it.)
+    /// </summary>
+    private static bool HasOurPassword(JsonElement body, ApplinkSettings settings, ILoggerFactory lf)
+    {
+        if (!settings.IsLive) return true;
+        if (CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(Str(body, "password") ?? string.Empty), Encoding.UTF8.GetBytes(settings.Password)))
+            return true;
+        lf.CreateLogger("Ekota.Applink").LogWarning("Ignored a subscriber notification without our API key");
         return false;
     }
 

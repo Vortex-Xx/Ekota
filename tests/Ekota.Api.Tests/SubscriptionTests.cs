@@ -274,6 +274,87 @@ public class SubscriptionTests
 
     // ---------- Helpers ----------
 
+    // ---------- Applink subscriber notification (START ekota / STOP ekota) ----------
+
+    [Fact]
+    public async Task ApplinkNoticeIsRecordedAsConsentWithoutTheNumberAndWithoutAReply()
+    {
+        using var factory = new EkotaApiFactory();
+        var client = factory.CreateClient();
+
+        var ack = await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0077", "REGISTERED", "2612141530"));
+        Assert.Equal("S1000", (await ack.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+        await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0077", "UNREGISTERED.", "2612141545"));
+
+        var consents = await WaitForConsentsAsync(factory, 2);
+        Assert.Equal(["join", "stop"], consents.Select(c => c.Action));
+        Assert.Equal(["REGISTERED", "UNREGISTERED."], consents.Select(c => c.Outcome));
+        Assert.All(consents, c =>
+        {
+            Assert.Equal("applink", c.Channel);
+            Assert.Matches("^[0-9A-F]{64}$", c.SubscriberHash);
+        });
+        Assert.Equal(-1, factory.ReadDatabaseFiles().AsSpan().IndexOf("masked-0077"u8));
+        Assert.DoesNotContain(factory.Logs.Lines, l => l.Contains("masked-0077") || l.Contains("test-password"));
+        Assert.Empty(factory.Applink.Requests); // Applink confirms to the worker itself: Ekota sends nothing
+    }
+
+    [Fact]
+    public async Task RepeatedNoticeIsRecordedOnce()
+    {
+        using var factory = new EkotaApiFactory();
+        var client = factory.CreateClient();
+        await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0078", "REGISTERED", "2612141530"));
+        await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0078", "REGISTERED", "2612141530"));
+        await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0078", "UNREGISTERED", "2612141600"));
+
+        var consents = await WaitForConsentsAsync(factory, 2);
+        await Task.Delay(200);
+        Assert.Equal(2, (await WithDbAsync(factory, db => db.Consents.ToListAsync())).Count);
+    }
+
+    [Theory]
+    [InlineData("test-password", 1)]
+    [InlineData("wrong-password", 0)]
+    [InlineData(null, 0)]
+    public async Task InLiveModeOnlyANoticeCarryingOurApiKeyCounts(string? password, int recorded)
+    {
+        using var factory = new EkotaApiFactory();
+        factory.Overrides["APPLINK_MODE"] = "Live";
+        factory.Overrides["APPLINK_SMS_SEND_URL"] = "http://applink.test/sms/send";
+        var client = factory.CreateClient();
+
+        var ack = await client.PostAsJsonAsync("/subscription/notify", Notice("tel:masked-0079", "REGISTERED", "2612141530", password));
+        Assert.Equal("S1000", (await ack.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statusCode").GetString());
+
+        if (recorded > 0) await WaitForConsentsAsync(factory, recorded);
+        else await Task.Delay(300);
+        Assert.Equal(recorded, (await WithDbAsync(factory, db => db.Consents.ToListAsync())).Count);
+        Assert.DoesNotContain(factory.Logs.Lines, l => l.Contains("test-password") || l.Contains("wrong-password"));
+    }
+
+    private static Dictionary<string, string?> Notice(string subscriber, string status, string timeStamp, string? password = "test-password")
+    {
+        var body = new Dictionary<string, string?>
+        {
+            ["timeStamp"] = timeStamp, ["version"] = "1.0", ["applicationId"] = EkotaApiFactory.AppId,
+            ["subscriberId"] = subscriber, ["frequency"] = "monthly", ["status"] = status,
+        };
+        if (password is not null) body["password"] = password;
+        return body;
+    }
+
+    private static async Task<List<ConsentRecord>> WaitForConsentsAsync(EkotaApiFactory factory, int count)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var consents = await WithDbAsync(factory, db => db.Consents.OrderBy(c => c.Id).ToListAsync());
+            if (consents.Count >= count) return consents;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException($"Expected {count} consent records");
+    }
+
     private static EkotaApiFactory Enabled()
     {
         var factory = new EkotaApiFactory();
