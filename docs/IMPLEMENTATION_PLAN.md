@@ -122,7 +122,9 @@ Bucket label: `b = "{factory}|{issue}|{scope}|{yyyy-MM}"`
 
 `POST /seal/issue` takes `{bucketLabel, reporterId, dataKey}` and returns `{tag, x, y, wrappedDk}`. Callers authenticate with a shared token header. In production, use mTLS.
 
-The custodian never stores anything, never logs request bodies, and never exposes `s`.
+The custodian never writes anything to disk, never logs request bodies, and never exposes `s`. In memory it keeps
+an issuance ledger, the distinct shares issued per tag, served at `GET /audit` with the same token, so that shares
+minted under invented reporter IDs show up (threat model L9, added 14 Dec).
 
 ### API side
 

@@ -48,6 +48,13 @@ None. All code in this repository was written during AppQuest 2.0 (from 11 Dec 2
   into any file, command or message), recorded Applink's
   subscriber notifications (`START ekota` / `STOP ekota`) in the consent log with an API-key check, updated page 6's
   statuses (approved for testing; USSD paused by Applink), and drafted the IP whitelisting reply for Mahir to send.
+- 14 Dec (Mahir): Claude Code reviewed the whole codebase at Mahir's request. It found, and proved with throwaway
+  tests, that the custodian token alone can mint shares and open a bucket early (threat model L9) and that forged
+  Applink callbacks can open one without a callback key (L10). It added the custodian's issuance ledger
+  (`GET /audit`), `set-live.ps1 -CallbackBase` and a Live-mode startup warning, checked factory codes against the
+  registry, stopped case-folding addresses before the consent hash, reworded the "unreadable even to Ekota" claims
+  in the README, pages 1, 2 and 8, the video script and the dashboard, and added the tests in `WholeReviewTests.cs`
+  and `CustodianServiceTests.cs`.
 
 ## Open-source libraries and services
 - .NET 8 / ASP.NET Core / EF Core / SignalR (MIT)

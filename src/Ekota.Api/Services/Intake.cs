@@ -104,6 +104,12 @@ public sealed class IntakeProcessor(
         switch (SmsParser.Parse(work.Text))
         {
             case SmsReport r:
+                if (!await db.Factories.AnyAsync(f => f.Code == r.FactoryCode, ct))
+                {
+                    // Most likely a typo: say how to report rather than seal it into a bucket that never opens.
+                    if (mayReply) await ReplyAsync(() => messenger.SendSmsAsync(work.From, Messages.SmsHelp, ct));
+                    break;
+                }
                 var outcome = await SealAndPublishAsync(new ReportIntake(r.FactoryCode, r.Issue, r.Scope, work.From, Channel.Sms, Today), ct);
                 if (outcome is null)
                 {
@@ -147,10 +153,10 @@ public sealed class IntakeProcessor(
         switch (work.Operation)
         {
             case "mo-init":
-                step = UssdFlow.Start(work.Message);
+                step = UssdFlow.Start(work.Message, await KnownFactoriesAsync(ct));
                 break;
             case "mo-cont":
-                step = UssdFlow.Next(sessions.Get(key), work.Message);
+                step = UssdFlow.Next(sessions.Get(key), work.Message, await KnownFactoriesAsync(ct));
                 break;
             default:
                 sessions.Remove(key); // the platform ended or aborted the session
@@ -182,6 +188,13 @@ public sealed class IntakeProcessor(
                 if (outcome.Opened && !outcome.WasDuplicate) await seal.TryOpenAsync(outcome.Tag, ct);
                 break;
         }
+    }
+
+    /// <summary>The factory registry (the <c>Factories</c> table): a report names one of these or is asked again.</summary>
+    private async Task<Func<string, bool>> KnownFactoriesAsync(CancellationToken ct)
+    {
+        var codes = await db.Factories.Select(f => f.Code).ToListAsync(ct);
+        return codes.ToHashSet(StringComparer.Ordinal).Contains;
     }
 
     /// <summary>
